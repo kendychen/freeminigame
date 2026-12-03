@@ -1,0 +1,601 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Copy,
+  Dices,
+  Minus,
+  Plus,
+  RotateCcw,
+  Trophy,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/toast";
+import { useTcEvent } from "@/hooks/useTcEvent";
+import {
+  computeStandings,
+  isTimeUp,
+  levelQuota,
+  remainingMs,
+  segmentIndexFromElapsed,
+  segmentScores,
+} from "@/lib/tc/rules";
+import {
+  MATCH_MS,
+  SEGMENT_LABELS,
+  TIEBREAK_TARGET,
+  type TcEventState,
+  type TcMatch,
+} from "@/lib/tc/types";
+
+function mmss(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function TcClient({
+  code,
+  initial,
+  hostTokenFromUrl,
+}: {
+  code: string;
+  initial: TcEventState;
+  hostTokenFromUrl: string | null;
+}) {
+  const { state, setState } = useTcEvent(code, initial);
+  const [hostToken, setHostToken] = useState<string | null>(hostTokenFromUrl);
+  const [joinName, setJoinName] = useState("");
+  const [joinGender, setJoinGender] = useState<"M" | "F">("M");
+  const [joinLevel, setJoinLevel] = useState<"A" | "B">("B");
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (hostTokenFromUrl) {
+      localStorage.setItem(`tc-host-${code}`, hostTokenFromUrl);
+      setHostToken(hostTokenFromUrl);
+      return;
+    }
+    const saved = localStorage.getItem(`tc-host-${code}`);
+    if (saved) setHostToken(saved);
+  }, [code, hostTokenFromUrl]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const isHost = Boolean(hostToken);
+  const nameOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of state.players ?? []) map.set(p.id, p.name);
+    return map;
+  }, [state.players]);
+
+  const act = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/tc/${code}/act`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, hostToken }),
+      });
+      const json = (await res.json()) as TcEventState & { error?: string };
+      if (!res.ok) {
+        toast({
+          title: "Không thực hiện được",
+          description: json.error ?? "Lỗi không xác định",
+          variant: "destructive",
+        });
+        return null;
+      }
+      setState(json);
+      return json;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const live = state.live;
+  const liveMatch = live?.matchId
+    ? state.matches.find((m) => m.id === live.matchId) ?? null
+    : null;
+  const elapsed = live?.startedAt ? now - new Date(live.startedAt).getTime() : 0;
+
+  const quotaM = levelQuota(state.male_per_team);
+  const quotaF = levelQuota(state.female_per_team);
+  const countLevel = (g: "M" | "F", l: "A" | "B") =>
+    (state.players ?? []).filter((p) => p.gender === g && p.level === l).length;
+
+  const teamName = (no: number) =>
+    state.teams.find((t) => t.no === no)?.name ?? `Đội ${no}`;
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/tc/${code}`);
+      toast({ title: "Đã copy link", description: code });
+    } catch {
+      toast({ title: "Không copy được", variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link
+            href="/tc"
+            className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="mr-1 size-3" /> Thể lệ Team Challenge
+          </Link>
+          <h1 className="text-2xl font-bold">{state.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {state.team_count} đội · {state.male_per_team} Nam +{" "}
+            {state.female_per_team} Nữ/đội · 3 nội dung × 10 phút
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-wide">
+            {state.status}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => void copyLink()}>
+            <Copy className="mr-1 size-4" /> Link
+          </Button>
+        </div>
+      </div>
+      {state.status === "lobby" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="size-5 text-primary" /> Danh sách VĐV (
+              {state.players?.length ?? 0})
+            </CardTitle>
+            <CardDescription>
+              Mỗi đội: {quotaM.a} Nam A + {quotaM.b} Nam B + {quotaF.a} Nữ A +{" "}
+              {quotaF.b} Nữ B.
+            </CardDescription>
+            <div className="flex flex-wrap gap-2 pt-2 text-xs">
+              <span className="rounded border px-2 py-1">
+                Nam A: {countLevel("M", "A")}/{state.team_count * quotaM.a}
+              </span>
+              <span className="rounded border px-2 py-1">
+                Nam B: {countLevel("M", "B")}/{state.team_count * quotaM.b}
+              </span>
+              <span className="rounded border px-2 py-1">
+                Nữ A: {countLevel("F", "A")}/{state.team_count * quotaF.a}
+              </span>
+              <span className="rounded border px-2 py-1">
+                Nữ B: {countLevel("F", "B")}/{state.team_count * quotaF.b}
+              </span>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!joinName.trim()) return;
+                const ok = await act({
+                  action: "join",
+                  name: joinName.trim(),
+                  gender: joinGender,
+                  level: joinLevel,
+                });
+                if (ok) setJoinName("");
+              }}
+            >
+              <div className="min-w-[180px] flex-1 space-y-1">
+                <Label htmlFor="tc-name">Tên VĐV</Label>
+                <Input
+                  id="tc-name"
+                  value={joinName}
+                  onChange={(e) => setJoinName(e.target.value)}
+                  placeholder="Nguyễn Văn A"
+                  maxLength={40}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Giới tính</Label>
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={joinGender === "M" ? "default" : "outline"}
+                    onClick={() => setJoinGender("M")}
+                  >
+                    Nam
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={joinGender === "F" ? "default" : "outline"}
+                    onClick={() => setJoinGender("F")}
+                  >
+                    Nữ
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label>Trình</Label>
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={joinLevel === "A" ? "default" : "outline"}
+                    onClick={() => setJoinLevel("A")}
+                  >
+                    A
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={joinLevel === "B" ? "default" : "outline"}
+                    onClick={() => setJoinLevel("B")}
+                  >
+                    B
+                  </Button>
+                </div>
+              </div>
+              <Button type="submit" disabled={busy || !joinName.trim()}>
+                <Plus className="mr-1 size-4" /> Thêm
+              </Button>
+            </form>
+
+            <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+              {(state.players ?? []).map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between rounded-md border px-2 py-1 text-sm"
+                >
+                  <span className="truncate">
+                    {p.name}{" "}
+                    <span className={p.gender === "M" ? "text-sky-600" : "text-pink-600"}>
+                      ({p.gender === "M" ? "Nam" : "Nữ"} · {p.level})
+                    </span>
+                  </span>
+                  {isHost && (
+                    <button
+                      type="button"
+                      className="ml-2 text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() =>
+                        void act({ action: "remove-player", playerId: p.id })
+                      }
+                    >
+                      xoá
+                    </button>
+                  )}
+                </div>
+              ))}
+              {(state.players ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Chưa có ai. Share link cho mọi người vào tự thêm tên.
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {state.status === "lobby" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Dices className="size-5 text-primary" /> Quay số chia đội
+            </CardTitle>
+            <CardDescription>
+              Mỗi lượt quay bốc 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B vào một đội.
+              Đã chia {state.teams.length}/{state.team_count} đội.{" "}
+              <strong>Ai cũng bấm quay được</strong> — kết quả hiện ngay cho tất
+              cả.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => void act({ action: "draw" })}
+              disabled={busy || state.teams.length >= state.team_count}
+              size="lg"
+            >
+              <Dices className="mr-2 size-4" />
+              Quay đội {Math.min(state.teams.length + 1, state.team_count)}
+            </Button>
+            {isHost && state.teams.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => void act({ action: "reset" })}
+                disabled={busy}
+              >
+                <RotateCcw className="mr-1 size-4" /> Quay lại từ đầu
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {state.teams.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Đội hình ({state.teams.length}/{state.team_count})
+            </CardTitle>
+            <CardDescription>
+              Quay ngẫu nhiên, mỗi đội đúng {state.male_per_team} Nam +{" "}
+              {state.female_per_team} Nữ.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {state.teams.map((t) => (
+              <div key={t.no} className="rounded-lg border p-3">
+                <div className="flex items-center gap-2 font-semibold">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs">
+                    {t.no}
+                  </span>
+                  {t.name}
+                </div>
+                <ul className="mt-2 space-y-0.5 text-sm text-muted-foreground">
+                  {t.members.map((id) => (
+                    <li key={id}>· {nameOf.get(id) ?? "?"}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {liveMatch && (
+        <Card className="border-primary/50">
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <Clock className="size-5 text-primary" />
+              {teamName(liveMatch.teamA)} vs {teamName(liveMatch.teamB)}
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
+                {SEGMENT_LABELS[segmentIndexFromElapsed(elapsed)]} · hiệp{" "}
+                {segmentIndexFromElapsed(elapsed) + 1}/3
+              </span>
+            </CardTitle>
+            <CardDescription className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-lg text-foreground">
+                {mmss(remainingMs(elapsed))}
+              </span>
+              <span>còn lại / {mmss(MATCH_MS)}</span>
+              {isTimeUp(elapsed) && (
+                <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
+                  Hết 30 phút — đánh hết rally hiện tại rồi chốt
+                </span>
+              )}
+              {live?.tiebreak && (
+                <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-600">
+                  Tie-break tới {TIEBREAK_TARGET} điểm
+                </span>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+              {(["a", "b"] as const).map((side, idx) => {
+                const score = live?.tiebreak
+                  ? liveMatch.tb?.[side] ?? 0
+                  : side === "a"
+                    ? liveMatch.scoreA
+                    : liveMatch.scoreB;
+                return (
+                  <div key={side} className={idx === 1 ? "text-center" : "text-center"}>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      {teamName(side === "a" ? liveMatch.teamA : liveMatch.teamB)}
+                    </div>
+                    <div className="text-5xl font-black tabular-nums">{score}</div>
+                    {isHost && (
+                      <div className="mt-1 flex items-center justify-center gap-1">
+                        <Button
+                          size="sm"
+                          onClick={() => void act({ action: "score", side, delta: 1 })}
+                          disabled={busy || liveMatch.status === "done"}
+                        >
+                          <Plus className="size-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void act({ action: "score", side, delta: -1 })}
+                          disabled={busy || liveMatch.status === "done"}
+                        >
+                          <Minus className="size-4" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+              {segmentScores(liveMatch).map((s, i) => (
+                <span key={i} className="rounded border px-2 py-1">
+                  {SEGMENT_LABELS[i]}: {s.a}–{s.b}
+                </span>
+              ))}
+              {liveMatch.note && (
+                <span className="rounded bg-amber-500/10 px-2 py-1 text-amber-600">
+                  {liveMatch.note}
+                </span>
+              )}
+            </div>
+            {isHost && liveMatch.status !== "done" && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void act({ action: "segment" })}
+                  disabled={busy}
+                >
+                  <Check className="mr-1 size-4" /> Chốt nội dung
+                </Button>
+                <Button onClick={() => void act({ action: "finish" })} disabled={busy}>
+                  Kết thúc trận
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void act({ action: "tiebreak" })}
+                  disabled={busy || Boolean(live?.tiebreak)}
+                >
+                  Tie-break Nam Nữ
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void act({ action: "forfeit", side: "a" })}
+                  disabled={busy}
+                >
+                  Đội A thiếu VĐV (+5 B)
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void act({ action: "forfeit", side: "b" })}
+                  disabled={busy}
+                >
+                  Đội B thiếu VĐV (+5 A)
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {state.matches.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Trophy className="size-5 text-primary" /> Lịch đấu
+            </CardTitle>
+            <CardDescription>
+              30 phút/trận · 3 nội dung × 10 phút · điểm cộng dồn cả trận
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(
+              [
+                ["group", "Vòng bảng"],
+                ["semi", "Bán kết (Series A)"],
+                ["third", "Tranh hạng ba (Series B)"],
+                ["final", "Chung kết"],
+              ] as const
+            ).map(([stage, label]) => {
+              const list = state.matches.filter((m) => m.stage === stage);
+              if (list.length === 0) return null;
+              return (
+                <div key={stage} className="space-y-1">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {label}
+                  </div>
+                  {list.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                    >
+                      <span className="flex items-center gap-2">
+                        {m.group && stage === "group" && (
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                            Bảng {m.group}
+                          </span>
+                        )}
+                        <span className={m.winner === m.teamA ? "font-bold" : ""}>
+                          {m.teamA === 0 ? "Chờ kết quả" : teamName(m.teamA)}
+                        </span>
+                        <span className="font-mono">
+                          {m.scoreA}–{m.scoreB}
+                        </span>
+                        <span className={m.winner === m.teamB ? "font-bold" : ""}>
+                          {m.teamB === 0 ? "Chờ kết quả" : teamName(m.teamB)}
+                        </span>
+                        {m.note && (
+                          <span className="text-xs text-amber-600">{m.note}</span>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className="text-xs uppercase text-muted-foreground">
+                          {m.status}
+                        </span>
+                        {isHost && m.status !== "done" && m.teamA > 0 && m.teamB > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void act({ action: "start", matchId: m.id })}
+                            disabled={busy}
+                          >
+                            Bắt đầu
+                          </Button>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {state.teams.length >= 4 &&
+        (["A", "B"] as const).map((g) => {
+          const rows = computeStandings(state.teams, state.matches, g);
+          if (rows.length === 0) return null;
+          return (
+            <Card key={g}>
+              <CardHeader>
+                <CardTitle className="text-base">Bảng {g}</CardTitle>
+                <CardDescription>
+                  Thắng 3 điểm · xếp theo điểm → đối đầu → hiệu số → tổng điểm
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs uppercase text-muted-foreground">
+                      <th className="py-1">Đội</th>
+                      <th className="py-1 text-center">Trận</th>
+                      <th className="py-1 text-center">T–B</th>
+                      <th className="py-1 text-center">Điểm</th>
+                      <th className="py-1 text-center">HS</th>
+                      <th className="py-1 text-center">Tổng</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.team} className="border-t">
+                        <td className="py-1.5">{teamName(r.team)}</td>
+                        <td className="py-1.5 text-center">{r.played}</td>
+                        <td className="py-1.5 text-center">
+                          {r.wins}–{r.losses}
+                        </td>
+                        <td className="py-1.5 text-center font-semibold">{r.points}</td>
+                        <td className="py-1.5 text-center">
+                          {r.diff > 0 ? `+${r.diff}` : r.diff}
+                        </td>
+                        <td className="py-1.5 text-center">{r.scored}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          );
+        })}
+
+
+
+    </div>
+  );
+}

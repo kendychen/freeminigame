@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import {
+  addPoints,
+  buildFixtures,
+  computeStandings,
+  drawNextTeam,
+  finalizeSegment,
+  finishMatch,
+  isTimeUp,
+  levelQuota,
+  progressBracket,
+  remainingMs,
+  roundRobinRounds,
+  segmentIndexFromElapsed,
+  segmentScores,
+} from "@/lib/tc/rules";
+import type { TcMatch, TcPlayer, TcTeam } from "@/lib/tc/types";
+
+function player(id: string, gender: "M" | "F", level: "A" | "B" = "B"): TcPlayer {
+  return { id, name: id, gender, level, joinedAt: 0 };
+}
+
+const roster = [
+  player("ma1", "M", "A"),
+  player("ma2", "M", "A"),
+  player("ma3", "M", "A"),
+  player("mb1", "M", "B"),
+  player("mb2", "M", "B"),
+  player("mb3", "M", "B"),
+  player("fa1", "F", "A"),
+  player("fa2", "F", "A"),
+  player("fa3", "F", "A"),
+  player("fb1", "F", "B"),
+  player("fb2", "F", "B"),
+  player("fb3", "F", "B"),
+];
+
+describe("drawNextTeam", () => {
+  it("mỗi đội đúng 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B", () => {
+    const team = drawNextTeam(roster, new Set(), 2, 2, 42)!;
+    expect(team).toHaveLength(4);
+    expect(team.filter((id) => id.startsWith("ma"))).toHaveLength(1);
+    expect(team.filter((id) => id.startsWith("mb"))).toHaveLength(1);
+    expect(team.filter((id) => id.startsWith("fa"))).toHaveLength(1);
+    expect(team.filter((id) => id.startsWith("fb"))).toHaveLength(1);
+  });
+
+  it("thiếu trình A thì bù bằng trình B, không thiếu slot", () => {
+    const onlyB = [
+      player("mb1", "M", "B"),
+      player("mb2", "M", "B"),
+      player("fb1", "F", "B"),
+      player("fb2", "F", "B"),
+    ];
+    const team = drawNextTeam(onlyB, new Set(), 2, 2, 5)!;
+    expect(team).toHaveLength(4);
+  });
+
+  it("cùng seed ra cùng kết quả", () => {
+    expect(drawNextTeam(roster, new Set(), 2, 2, 7)).toEqual(
+      drawNextTeam(roster, new Set(), 2, 2, 7),
+    );
+  });
+
+  it("trả null khi thiếu người", () => {
+    const few = [player("m1", "M"), player("f1", "F")];
+    expect(drawNextTeam(few, new Set(), 2, 2, 1)).toBeNull();
+  });
+
+  it("không bốc lại người đã chia", () => {
+    const first = drawNextTeam(roster, new Set(), 2, 2, 3)!;
+    const second = drawNextTeam(roster, new Set(first), 2, 2, 3)!;
+    expect(second.some((id) => first.includes(id))).toBe(false);
+  });
+});
+
+describe("levelQuota", () => {
+  it("2 slot → 1 A + 1 B", () => {
+    expect(levelQuota(2)).toEqual({ a: 1, b: 1 });
+  });
+  it("3 slot → 2 A + 1 B, 4 slot → 2 + 2", () => {
+    expect(levelQuota(3)).toEqual({ a: 2, b: 1 });
+    expect(levelQuota(4)).toEqual({ a: 2, b: 2 });
+  });
+});
+
+describe("roundRobinRounds", () => {
+  it("4 đội → 3 vòng, mỗi vòng 2 trận, 6 cặp khác nhau", () => {
+    const rounds = roundRobinRounds([1, 2, 3, 4]);
+    expect(rounds).toHaveLength(3);
+    expect(rounds.every((r) => r.length === 2)).toBe(true);
+    const pairs = rounds.flat().map(([a, b]) => `${a}-${b}`);
+    expect(new Set(pairs).size).toBe(6);
+  });
+});
+
+const eightTeams: TcTeam[] = Array.from({ length: 8 }, (_, i) => ({
+  no: i + 1,
+  name: `Đội ${i + 1}`,
+  members: ["a", "b", "c", "d"],
+}));
+
+describe("buildFixtures", () => {
+  it("8 đội → 12 trận vòng bảng + 2 bán kết + hạng ba + chung kết", () => {
+    const matches = buildFixtures(eightTeams);
+    expect(matches.filter((m) => m.stage === "group")).toHaveLength(12);
+    expect(matches.filter((m) => m.stage === "semi")).toHaveLength(2);
+    expect(matches.some((m) => m.stage === "third")).toBe(true);
+    expect(matches.some((m) => m.stage === "final")).toBe(true);
+  });
+
+  it("id không trùng", () => {
+    const ids = buildFixtures(eightTeams).map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("computeStandings", () => {
+  const teams: TcTeam[] = [1, 2, 3, 4].map((n) => ({
+    no: n,
+    name: `Đội ${n}`,
+    members: ["x"],
+  }));
+  const base: TcMatch = {
+    id: "G",
+    stage: "group",
+    group: "A",
+    round: 1,
+    teamA: 1,
+    teamB: 2,
+    scoreA: 0,
+    scoreB: 0,
+    tb: null,
+    segments: [],
+    status: "done",
+    winner: null,
+    note: null,
+  };
+
+  it("thắng 3 điểm, xếp theo điểm rồi hiệu số", () => {
+    const matches: TcMatch[] = [
+      { ...base, id: "G1", teamA: 1, teamB: 2, scoreA: 21, scoreB: 10, winner: 1 },
+      { ...base, id: "G2", teamA: 3, teamB: 4, scoreA: 12, scoreB: 11, winner: 3 },
+    ];
+    const rows = computeStandings(teams, matches, "A");
+    expect(rows.map((r) => r.team)).toEqual([1, 3, 4, 2]);
+    expect(rows[0]!.points).toBe(3);
+    expect(rows[1]!.points).toBe(3);
+    expect(rows[3]!.points).toBe(0);
+  });
+
+  it("bỏ qua trận chưa đấu", () => {
+    const rows = computeStandings(teams, [{ ...base, status: "pending" }], "A");
+    expect(rows.every((r) => r.played === 0)).toBe(true);
+  });
+});
+
+describe("progressBracket", () => {
+  it("điền bán kết khi vòng bảng xong", () => {
+    const matches = buildFixtures(eightTeams).map((m) =>
+      m.stage === "group"
+        ? { ...m, status: "done" as const, winner: m.teamA, scoreA: 10, scoreB: 5 }
+        : m,
+    );
+    const out = progressBracket(matches, eightTeams);
+    const sf1 = out.find((m) => m.id === "SF-1")!;
+    expect(sf1.teamA).toBeGreaterThan(0);
+    expect(sf1.teamB).toBeGreaterThan(0);
+  });
+
+  it("chưa xong vòng bảng thì để trống", () => {
+    const out = progressBracket(buildFixtures(eightTeams), eightTeams);
+    expect(out.find((m) => m.id === "SF-1")!.teamA).toBe(0);
+  });
+});
+
+describe("thời gian trận", () => {
+  it("chia 3 nội dung 10 phút", () => {
+    expect(segmentIndexFromElapsed(0)).toBe(0);
+    expect(segmentIndexFromElapsed(9 * 60 * 1000)).toBe(0);
+    expect(segmentIndexFromElapsed(10 * 60 * 1000)).toBe(1);
+    expect(segmentIndexFromElapsed(20 * 60 * 1000)).toBe(2);
+    expect(segmentIndexFromElapsed(45 * 60 * 1000)).toBe(2);
+  });
+
+  it("hết giờ ở phút 30", () => {
+    expect(isTimeUp(29 * 60 * 1000)).toBe(false);
+    expect(isTimeUp(30 * 60 * 1000)).toBe(true);
+    expect(remainingMs(25 * 60 * 1000)).toBe(5 * 60 * 1000);
+    expect(remainingMs(40 * 60 * 1000)).toBe(0);
+  });
+});
+
+describe("điểm số", () => {
+  const base: TcMatch = {
+    id: "M",
+    stage: "group",
+    group: "A",
+    round: 1,
+    teamA: 1,
+    teamB: 2,
+    scoreA: 0,
+    scoreB: 0,
+    tb: null,
+    segments: [],
+    status: "live",
+    winner: null,
+    note: null,
+  };
+
+  it("cộng dồn điểm, không âm", () => {
+    let m = addPoints(base, "a", 3);
+    m = addPoints(m, "b", 2);
+    m = addPoints(m, "a", -10);
+    expect(m.scoreA).toBe(0);
+    expect(m.scoreB).toBe(2);
+  });
+
+  it("chốt nội dung lưu ảnh chụp luỹ kế → điểm từng nội dung đúng", () => {
+    let m: TcMatch = { ...base, scoreA: 8, scoreB: 5 };
+    m = finalizeSegment(m);
+    m = { ...m, scoreA: 13, scoreB: 11 };
+    m = finalizeSegment(m);
+    expect(segmentScores(m)).toEqual([
+      { a: 8, b: 5 },
+      { a: 5, b: 6 },
+    ]);
+  });
+
+  it("hoà thì chưa xác định winner", () => {
+    const m = finishMatch({ ...base, scoreA: 10, scoreB: 10 }, false);
+    expect(m.status).toBe("live");
+    expect(m.winner).toBeNull();
+  });
+
+  it("hơn điểm thì xác định winner", () => {
+    const m = finishMatch({ ...base, scoreA: 12, scoreB: 10 }, false);
+    expect(m.status).toBe("done");
+    expect(m.winner).toBe(1);
+  });
+
+  it("tie-break chạm 5 điểm trước là thắng", () => {
+    const up = { ...base, tb: { a: 5, b: 3 } };
+    expect(finishMatch(up, true).winner).toBe(1);
+    const notYet = { ...base, tb: { a: 4, b: 3 } };
+    expect(finishMatch(notYet, true).status).toBe("live");
+  });
+});
+

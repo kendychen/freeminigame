@@ -1,0 +1,278 @@
+import { NextResponse } from "next/server";
+import { customAlphabet } from "nanoid";
+import { createServiceClient } from "@/lib/supabase/service";
+import {
+  addPoints,
+  addTiebreakPoint,
+  buildFixtures,
+  drawNextTeam,
+  finalizeSegment,
+  finishMatch,
+  isValidGender,
+  isValidLevel,
+  progressBracket,
+  takenIdsOf,
+} from "@/lib/tc/rules";
+import type {
+  TcDrawInfo,
+  TcLive,
+  TcMatch,
+  TcPlayer,
+  TcTeam,
+} from "@/lib/tc/types";
+
+export const dynamic = "force-dynamic";
+
+const FIELDS =
+  "code, title, status, team_count, male_per_team, female_per_team, team_names, players, teams, draw, matches, live, created_at, updated_at, expires_at";
+
+const idGen = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 10);
+
+interface Body {
+  action?: string;
+  hostToken?: string;
+  name?: string;
+  gender?: string;
+  level?: string;
+  playerId?: string;
+  matchId?: string;
+  side?: "a" | "b";
+  delta?: number;
+}
+
+interface Row {
+  code: string;
+  title: string;
+  status: string;
+  team_count: number;
+  male_per_team: number;
+  female_per_team: number;
+  team_names: string[] | null;
+  players: TcPlayer[] | null;
+  teams: TcTeam[] | null;
+  draw: TcDrawInfo | null;
+  matches: TcMatch[] | null;
+  live: TcLive | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  host_token: string;
+}
+
+const bad = (error: string, status = 400) =>
+  NextResponse.json({ error }, { status });
+const nowIso = () => new Date().toISOString();
+
+function randomSeed(): number {
+  const c = globalThis.crypto;
+  if (c && typeof c.getRandomValues === "function") {
+    return c.getRandomValues(new Uint32Array(1))[0]! >>> 0;
+  }
+  return Math.floor(Math.random() * 2 ** 32) >>> 0;
+}
+
+export async function POST(
+  req: Request,
+  ctx: { params: Promise<{ code: string }> },
+) {
+  const { code } = await ctx.params;
+  let body: Body = {};
+  try {
+    body = (await req.json()) as Body;
+  } catch {
+    return bad("bad_json");
+  }
+
+  let sb;
+  try {
+    sb = createServiceClient();
+  } catch {
+    return bad("backend_unconfigured", 503);
+  }
+
+  const { data, error } = await sb
+    .from("tc_events")
+    .select(`${FIELDS}, host_token`)
+    .eq("code", code)
+    .maybeSingle();
+  if (error) return bad(error.message, 500);
+  if (!data) return bad("not_found", 404);
+  const row = data as unknown as Row;
+  if (new Date(row.expires_at).getTime() < Date.now()) return bad("expired", 410);
+
+  const action = (body.action ?? "").trim();
+  // join + draw mở cho tất cả: VĐV tự bấm quay được, không cần host.
+  const isPublicAction = action === "join" || action === "draw";
+  if (!isPublicAction && body.hostToken !== row.host_token) {
+    return bad("forbidden", 403);
+  }
+
+  let players: TcPlayer[] = Array.isArray(row.players) ? row.players : [];
+  let teams: TcTeam[] = Array.isArray(row.teams) ? row.teams : [];
+  let matches: TcMatch[] = Array.isArray(row.matches) ? row.matches : [];
+  let live: TcLive | null = row.live ?? null;
+  let draw: TcDrawInfo | null = row.draw ?? null;
+  let status = row.status;
+
+  switch (action) {
+    case "join": {
+      const name = (body.name ?? "").trim().slice(0, 40);
+      const gender = (body.gender ?? "").toUpperCase();
+      const level = (body.level ?? "B").toUpperCase();
+      if (!name || !isValidGender(gender) || !isValidLevel(level)) {
+        return bad("invalid_player");
+      }
+      if (status !== "lobby") return bad("join_closed", 409);
+      if (players.length >= 200) return bad("full", 409);
+      if (players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+        return bad("duplicate_name", 409);
+      }
+      players = [
+        ...players,
+        { id: idGen(), name, gender, level, joinedAt: Date.now() },
+      ];
+      break;
+    }
+
+    case "remove-player": {
+      players = players.filter((p) => p.id !== body.playerId);
+      break;
+    }
+
+    case "reset": {
+      teams = [];
+      matches = [];
+      draw = null;
+      live = null;
+      status = "lobby";
+      break;
+    }
+
+    case "draw": {
+      if (teams.length >= row.team_count) return bad("draw_complete", 409);
+      const seed = randomSeed();
+      const members = drawNextTeam(
+        players,
+        takenIdsOf(teams),
+        row.male_per_team,
+        row.female_per_team,
+        seed,
+      );
+      if (!members) return bad("not_enough_players", 409);
+      const no = teams.length + 1;
+      const names = Array.isArray(row.team_names) ? row.team_names : [];
+      teams = [...teams, { no, name: names[no - 1] || `Đội ${no}`, members }];
+      const done = teams.length >= row.team_count;
+      if (done) {
+        matches = buildFixtures(teams);
+        status = "drawn";
+      }
+      draw = { at: nowIso(), seed, lastTeam: no, done };
+      break;
+    }
+
+    case "start": {
+      const m = matches.find((x) => x.id === body.matchId);
+      if (!m) return bad("match_not_found", 404);
+      if (m.teamA === 0 || m.teamB === 0) return bad("match_not_ready", 409);
+      if (m.status === "done") return bad("match_done", 409);
+      matches = matches.map((x) =>
+        x.id === m.id ? { ...x, status: "live" as const } : x,
+      );
+      live = { matchId: m.id, startedAt: nowIso(), tiebreak: false };
+      status = "live";
+      break;
+    }
+
+    case "score": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      const side = body.side === "b" ? "b" : "a";
+      const delta = Math.max(-20, Math.min(20, body.delta ?? 1));
+      const tb = live.tiebreak;
+      matches = matches.map((m) =>
+        m.id === live!.matchId
+          ? tb
+            ? addTiebreakPoint(m, side, delta)
+            : addPoints(m, side, delta)
+          : m,
+      );
+      break;
+    }
+
+    case "segment": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      matches = matches.map((m) =>
+        m.id === live!.matchId ? finalizeSegment(m) : m,
+      );
+      break;
+    }
+
+    case "finish": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      const cur = matches.find((m) => m.id === live!.matchId);
+      if (!cur) return bad("match_not_found", 404);
+      const done = finishMatch(cur, live.tiebreak);
+      if (done.winner === null) return bad("need_tiebreak", 409);
+      matches = matches.map((m) => (m.id === done.id ? done : m));
+      break;
+    }
+
+    case "tiebreak": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      matches = matches.map((m) =>
+        m.id === live!.matchId
+          ? {
+              ...finalizeSegment(m),
+              tb: { a: 0, b: 0 },
+              note: m.note ?? "Tie-break Đôi Nam Nữ (5 điểm)",
+            }
+          : m,
+      );
+      live = { ...live, tiebreak: true };
+      break;
+    }
+
+    case "forfeit": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      const side = body.side === "b" ? "b" : "a";
+      const opponent = side === "a" ? "b" : "a";
+      matches = matches.map((m) =>
+        m.id === live!.matchId
+          ? {
+              ...addPoints(m, opponent, 5),
+              note: "Đối thủ thiếu VĐV: +5 điểm (nội dung không tính cho đội thiếu)",
+            }
+          : m,
+      );
+      break;
+    }
+
+    default:
+      return bad("unknown_action");
+  }
+
+  if (teams.length >= 4 && matches.length > 0) {
+    matches = progressBracket(matches, teams);
+  }
+
+  const patch = {
+    players,
+    teams,
+    matches,
+    live,
+    draw,
+    status,
+    updated_at: nowIso(),
+  };
+  const { error: upErr } = await sb
+    .from("tc_events")
+    .update(patch)
+    .eq("code", code);
+  if (upErr) return bad(upErr.message, 500);
+
+  const { host_token: _omit, ...rest } = row;
+  return NextResponse.json(
+    { ...rest, ...patch },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

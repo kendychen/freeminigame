@@ -1,0 +1,29 @@
+node_modules
+.next
+.git
+.gitignore
+.github
+.vercel
+.superpowers
+.claude
+.kilo
+.kilocode
+
+# Không bao giờ đưa secret vào image
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Không cần cho runtime
+tests
+coverage
+supabase
+scripts
+deploy
+plans
+*.md
+tsconfig.tsbuildinfo
+Dockerfile
+.dockerignore
+npm-debug.log*

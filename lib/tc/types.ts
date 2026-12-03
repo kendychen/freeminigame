@@ -1,0 +1,94 @@
+/** Kiểu dữ liệu cho thể loại Pickleball Team Challenge (/tc). */
+
+export type TcGender = "M" | "F";
+
+/** Trình độ: A = mạnh, B = còn lại. Mỗi đội cần 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B. */
+export type TcLevel = "A" | "B";
+
+export type TcStatus = "lobby" | "drawn" | "live" | "done" | "closed";
+
+export interface TcPlayer {
+  id: string;
+  name: string;
+  gender: TcGender;
+  level: TcLevel;
+  joinedAt: number;
+}
+
+export interface TcTeam {
+  /** Số đội, 1..teamCount */
+  no: number;
+  name: string;
+  /** Player ids — luôn đúng malePerTeam M + femalePerTeam F */
+  members: string[];
+}
+
+export type TcStage = "group" | "semi" | "third" | "final";
+
+export type TcMatchStatus = "pending" | "live" | "done";
+
+export interface TcSegmentScore {
+  a: number;
+  b: number;
+}
+
+export interface TcMatch {
+  id: string;
+  stage: TcStage;
+  /** Chỉ có ở vòng bảng. */
+  group: "A" | "B" | null;
+  round: number;
+  /** 0 = chưa xác định (chờ kết quả vòng bảng). */
+  teamA: number;
+  teamB: number;
+  /** Điểm cộng dồn cả trận. */
+  scoreA: number;
+  scoreB: number;
+  /** Điểm tie-break Đôi Nam Nữ (5 điểm) — chỉ có khi hoà sau 30 phút. */
+  tb: TcSegmentScore | null;
+  /** Ảnh chụp điểm luỹ kế tại thời điểm chốt từng nội dung. */
+  segments: TcSegmentScore[];
+  status: TcMatchStatus;
+  winner: number | null;
+  /** Ghi chú: W.O., thiếu VĐV, tie-break… */
+  note: string | null;
+}
+
+export interface TcLive {
+  matchId: string | null;
+  /** ISO — bấm "Bắt đầu" thì set, 30 phút tính từ đây. */
+  startedAt: string | null;
+  /** Đang đá tie-break Đôi Nam Nữ (5 điểm). */
+  tiebreak: boolean;
+}
+
+export interface TcDrawInfo {
+  at: string;
+  seed: number;
+  /** Đội vừa quay ra ở lượt gần nhất — dùng cho animation. */
+  lastTeam: number | null;
+  done: boolean;
+}
+
+export interface TcEventState {
+  code: string;
+  title: string;
+  status: TcStatus;
+  team_count: number;
+  male_per_team: number;
+  female_per_team: number;
+  team_names: string[];
+  players: TcPlayer[];
+  teams: TcTeam[];
+  draw: TcDrawInfo | null;
+  matches: TcMatch[];
+  live: TcLive | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+}
+
+export const SEGMENT_LABELS = ["Đôi Nam", "Đôi Nữ", "Đôi Nam Nữ"] as const;
+export const SEGMENT_MS = 10 * 60 * 1000;
+export const MATCH_MS = SEGMENT_MS * SEGMENT_LABELS.length;
+export const TIEBREAK_TARGET = 5;
