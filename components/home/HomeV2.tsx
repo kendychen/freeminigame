@@ -12,6 +12,7 @@ import {
   MonitorPlay,
   Lock,
   BookOpen,
+  Crown,
 } from "lucide-react";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { getOptionalUser } from "@/lib/auth";
@@ -37,6 +38,7 @@ export async function HomeV2() {
     { href: "/quick/new", icon: Zap, title: "Chia cặp nhanh", desc: "Không cần tài khoản, chạy offline" },
     { href: user ? "/pic/new" : "/quick/pic/new", icon: RefreshCw, title: "PIC xoay cặp", desc: "Đổi cặp mỗi vòng, tính điểm cá nhân" },
     { href: user ? "/team/new" : "/login", icon: Users, title: "Giải đồng đội", desc: "Đội gặp đội, nhiều trận mỗi tie", auth: true },
+    { href: "/tc", icon: Crown, title: "Team Challenge", desc: "8 đội × 4 VĐV, 3 nội dung × 10 phút" },
     { href: "/videos", icon: PlayCircle, title: "Video kỹ thuật", desc: "Cơ bản → nâng cao, Việt Nam & thế giới" },
   ];
 

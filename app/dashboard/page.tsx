@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Trophy, ArrowRight, Users, Swords } from "lucide-react";
+import { Plus, Trophy, ArrowRight, Users, Swords, Dices } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -18,7 +18,7 @@ export default async function DashboardPage() {
   const { user, supabase } = await requireUser();
   const svc = createServiceClient();
 
-  const [tournamentsRes, picEventsRes, teamEventsRes] = await Promise.all([
+  const [tournamentsRes, picEventsRes, teamEventsRes, tcEventsRes] = await Promise.all([
     supabase
       .from("tournaments")
       .select("id, slug, name, format, status, created_at")
@@ -35,11 +35,17 @@ export default async function DashboardPage() {
       .select("id, slug, name, stage, created_at")
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
+    svc
+      .from("tc_events")
+      .select("code, title, status, team_count, created_at")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   const list = tournamentsRes.data ?? [];
   const picList = picEventsRes.data ?? [];
   const teamList = teamEventsRes.data ?? [];
+  const tcList = tcEventsRes.data ?? [];
 
   return (
     <div className="flex flex-col flex-1">
@@ -156,6 +162,69 @@ export default async function DashboardPage() {
                           e.stage === "group" ? "Vòng bảng" :
                           e.stage === "knockout" ? "Knockout" : "Hoàn thành"
                         }
+                      </CardDescription>
+                    </CardHeader>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Team Challenge section */}
+        <section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <Dices className="size-5 text-primary" />
+                Team Challenge
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                8 đội × 4 VĐV · 3 nội dung × 10 phút · bốc thăm A/B
+              </p>
+            </div>
+            <Link href="/tc/new">
+              <Button size="sm" variant="outline">
+                <Plus className="size-4" />
+                Tạo giải &amp; bốc thăm
+              </Button>
+            </Link>
+          </div>
+          {tcList.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Chưa có giải Team Challenge nào</CardTitle>
+                <CardDescription>
+                  Bốc thăm chia đội (1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B) rồi
+                  chấm điểm 3 nội dung × 10 phút trên cùng một màn hình.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Link href="/tc/new"><Button>Tạo giải đầu tiên</Button></Link>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {tcList.map((e) => (
+                <Link key={e.code} href={`/tc/${e.code}`}>
+                  <Card className="transition-shadow hover:shadow-md">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="flex items-center justify-between gap-2 text-base min-w-0">
+                        <span className="truncate min-w-0 flex-1">{e.title}</span>
+                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                      </CardTitle>
+                      <CardDescription>
+                        {e.team_count} đội ·{" "}
+                        {e.status === "lobby"
+                          ? "Đang nhận VĐV"
+                          : e.status === "drawn"
+                            ? "Đã bốc thăm"
+                            : e.status === "live"
+                              ? "Đang thi đấu"
+                              : e.status === "done"
+                                ? "Hoàn thành"
+                                : "Đã đóng"}{" "}
+                        · mã {e.code}
                       </CardDescription>
                     </CardHeader>
                   </Card>

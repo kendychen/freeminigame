@@ -228,6 +228,16 @@ export async function HomeV1() {
                     Giải đồng đội
                   </Button>
                 </Link>
+                <Link href="/tc" className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full px-2 text-[13px] sm:min-w-[180px] sm:px-8 sm:text-sm"
+                  >
+                    <Crown className="size-4" />
+                    Team Challenge
+                  </Button>
+                </Link>
                 <Link
                   href={user ? "/dashboard" : "/login"}
                   className="w-full sm:w-auto"

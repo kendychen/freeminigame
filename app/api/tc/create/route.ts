@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { customAlphabet } from "nanoid";
 import { createServiceClient } from "@/lib/supabase/service";
+import { createClient } from "@/lib/supabase/server";
 import { isValidGender } from "@/lib/tc/rules";
 import type { TcPlayer } from "@/lib/tc/types";
 
@@ -60,6 +61,16 @@ export async function POST(req: Request) {
       joinedAt: Date.now(),
     }));
 
+  // Người tạo đang đăng nhập → gắn chủ sở hữu để hiện trong Bảng điều khiển.
+  let ownerId: string | null = null;
+  try {
+    const auth = await createClient();
+    const { data } = await auth.auth.getUser();
+    ownerId = data.user?.id ?? null;
+  } catch {
+    ownerId = null;
+  }
+
   let supabase;
   try {
     supabase = createServiceClient();
@@ -73,6 +84,7 @@ export async function POST(req: Request) {
     const { error } = await supabase.from("tc_events").insert({
       code,
       host_token: hostToken,
+      owner_id: ownerId,
       title,
       team_count: teamCount,
       male_per_team: malePerTeam,

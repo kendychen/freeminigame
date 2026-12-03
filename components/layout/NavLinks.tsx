@@ -8,6 +8,7 @@ export const NAV_LINKS = [
   { href: "/pair/new", label: "Bốc thăm", match: (p: string) => p.startsWith("/pair") },
   { href: "/score/new", label: "Tỷ số", match: (p: string) => p.startsWith("/score") },
   { href: "/quick/new", label: "Chia cặp nhanh", match: (p: string) => p.startsWith("/quick") },
+  { href: "/tc", label: "Team Challenge", match: (p: string) => p.startsWith("/tc") },
   { href: "/videos", label: "Video kỹ thuật", match: (p: string) => p.startsWith("/videos") },
   { href: "/team/new", label: "Giải đồng đội", match: (p: string) => p.startsWith("/team") },
   { href: "/huong-dan", label: "Hướng dẫn", match: (p: string) => p.startsWith("/huong-dan") },
