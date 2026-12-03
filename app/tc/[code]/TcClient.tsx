@@ -40,7 +40,9 @@ import {
   TIEBREAK_TARGET,
   type TcEventState,
   type TcMatch,
+  type TcTeam,
 } from "@/lib/tc/types";
+import { cn } from "@/lib/utils";
 
 function mmss(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -125,6 +127,24 @@ export function TcClient({
 
   const teamName = (no: number) =>
     state.teams.find((t) => t.no === no)?.name ?? `Đội ${no}`;
+
+  const teamByPlayer = useMemo(() => {
+    const map = new Map<string, TcTeam>();
+    for (const t of state.teams) for (const id of t.members) map.set(id, t);
+    return map;
+  }, [state.teams]);
+
+  const selfDraw = async (playerId: string) => {
+    const res = await act({ action: "self-draw", playerId });
+    if (!res) return;
+    const team = res.teams.find((t) => t.members.includes(playerId));
+    if (team) {
+      toast({
+        title: `Bạn vào ${team.name}`,
+        description: `Đội ${team.no} · chúc may mắn!`,
+      });
+    }
+  };
 
   const copyLink = async () => {
     try {
@@ -258,31 +278,57 @@ export function TcClient({
               </Button>
             </form>
 
-            <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-              {(state.players ?? []).map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-md border px-2 py-1 text-sm"
-                >
-                  <span className="truncate">
-                    {p.name}{" "}
-                    <span className={p.gender === "M" ? "text-sky-600" : "text-pink-600"}>
-                      ({p.gender === "M" ? "Nam" : "Nữ"} · {p.level})
-                    </span>
-                  </span>
-                  {isHost && (
-                    <button
-                      type="button"
-                      className="ml-2 text-xs text-muted-foreground hover:text-destructive"
-                      onClick={() =>
-                        void act({ action: "remove-player", playerId: p.id })
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="font-semibold">
+                Ấn vào tên của bạn để bốc đội
+              </span>
+              <span className="text-muted-foreground">
+                {teamByPlayer.size}/{(state.players ?? []).length} VĐV đã có đội
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {(state.players ?? []).map((p) => {
+                const team = teamByPlayer.get(p.id);
+                return (
+                  <div
+                    key={p.id}
+                    role="button"
+                    tabIndex={team ? -1 : 0}
+                    aria-disabled={Boolean(team) || busy}
+                    onClick={() => {
+                      if (!team && !busy) void selfDraw(p.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === "Enter" || e.key === " ") && !team && !busy) {
+                        e.preventDefault();
+                        void selfDraw(p.id);
                       }
-                    >
-                      xoá
-                    </button>
-                  )}
-                </div>
-              ))}
+                    }}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+                      team
+                        ? "border-primary/40 bg-primary/5"
+                        : "cursor-pointer hover:bg-accent active:scale-[0.99]",
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {p.gender === "M" ? "Nam" : "Nữ"} · trình {p.level}
+                      </span>
+                    </span>
+                    {team ? (
+                      <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                        {team.name}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        Ấn để bốc
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
               {(state.players ?? []).length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   Chưa có ai. Share link cho mọi người vào tự thêm tên.
@@ -293,29 +339,30 @@ export function TcClient({
         </Card>
       )}
 
-      {state.status === "lobby" && (
+      {isHost && state.status === "lobby" && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Dices className="size-5 text-primary" /> Quay số chia đội
+              <Dices className="size-5 text-primary" /> Dành cho host
             </CardTitle>
             <CardDescription>
-              Mỗi lượt quay bốc 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B vào một đội.
-              Đã chia {state.teams.length}/{state.team_count} đội.{" "}
-              <strong>Ai cũng bấm quay được</strong> — kết quả hiện ngay cho tất
-              cả.
+              Người chơi tự ấn tên mình ở trên để bốc đội. Nút dưới để bốc hộ
+              những ai chưa ấn (hoặc quên), vẫn đảm bảo mỗi đội 1 Nam A + 1 Nam B
+              + 1 Nữ A + 1 Nữ B.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <Button
-              onClick={() => void act({ action: "draw" })}
-              disabled={busy || state.teams.length >= state.team_count}
+              onClick={() => void act({ action: "auto-fill" })}
+              disabled={
+                busy || teamByPlayer.size >= (state.players ?? []).length
+              }
               size="lg"
             >
               <Dices className="mr-2 size-4" />
-              Quay đội {Math.min(state.teams.length + 1, state.team_count)}
+              Bốc nốt phần còn lại
             </Button>
-            {isHost && state.teams.length > 0 && (
+            {state.teams.length > 0 && (
               <Button
                 variant="outline"
                 onClick={() => void act({ action: "reset" })}

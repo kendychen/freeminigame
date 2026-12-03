@@ -94,6 +94,160 @@ export function levelQuota(n: number): { a: number; b: number } {
   return { a, b: n - a };
 }
 
+export interface TcSlot {
+  gender: TcGender;
+  level: TcLevel;
+}
+
+/** 4 slot cố định của một đội: Nam A, Nam B, Nữ A, Nữ B. */
+export const TEAM_SLOTS: readonly TcSlot[] = [
+  { gender: "M", level: "A" },
+  { gender: "M", level: "B" },
+  { gender: "F", level: "A" },
+  { gender: "F", level: "B" },
+];
+
+/** Slot còn trống của 1 đội, suy ra từ giới tính + trình của các thành viên. */
+export function openSlotsOf(
+  team: TcTeam | undefined,
+  byId: Map<string, TcPlayer>,
+): TcSlot[] {
+  const open: TcSlot[] = [...TEAM_SLOTS];
+  for (const id of team?.members ?? []) {
+    const p = byId.get(id);
+    if (!p) continue;
+    const i = open.findIndex((s) => s.gender === p.gender && s.level === p.level);
+    if (i >= 0) open.splice(i, 1);
+  }
+  return open;
+}
+
+export function teamOfPlayer(teams: TcTeam[], playerId: string): TcTeam | null {
+  return teams.find((t) => t.members.includes(playerId)) ?? null;
+}
+
+function withMember(
+  teams: TcTeam[],
+  no: number,
+  playerId: string,
+  teamNames: string[],
+): TcTeam[] {
+  const exists = teams.find((t) => t.no === no);
+  if (exists) {
+    return teams.map((t) =>
+      t.no === no ? { ...t, members: [...t.members, playerId] } : t,
+    );
+  }
+  const created: TcTeam = {
+    no,
+    name: teamNames[no - 1] || `Đội ${no}`,
+    members: [playerId],
+  };
+  return [...teams, created].sort((a, b) => a.no - b.no);
+}
+
+/**
+ * Các đội còn nhận được người này: ưu tiên đội còn đúng slot (giới tính + trình),
+ * nếu hết mới cho vào slot khác trình cùng giới (tránh kẹt khi danh sách lệch).
+ */
+export function teamsAccepting(
+  teams: TcTeam[],
+  teamCount: number,
+  byId: Map<string, TcPlayer>,
+  player: TcPlayer,
+): number[] {
+  const exact: number[] = [];
+  const fallback: number[] = [];
+  for (let no = 1; no <= teamCount; no++) {
+    const open = openSlotsOf(teams.find((t) => t.no === no), byId);
+    if (open.some((s) => s.gender === player.gender && s.level === player.level)) {
+      exact.push(no);
+    } else if (open.some((s) => s.gender === player.gender)) {
+      fallback.push(no);
+    }
+  }
+  return exact.length > 0 ? exact : fallback;
+}
+
+/**
+ * Tự bốc: gán 1 người vào đội ngẫu nhiên trong các đội còn slot phù hợp.
+ * Trả null khi không còn chỗ.
+ */
+export function assignPlayer(
+  player: TcPlayer,
+  teams: TcTeam[],
+  teamCount: number,
+  teamNames: string[],
+  byId: Map<string, TcPlayer>,
+  seed: number,
+): { teams: TcTeam[]; teamNo: number } | null {
+  // Đã có đội → giữ nguyên (bấm lại không đổi đội, không nhân bản).
+  const existing = teamOfPlayer(teams, player.id);
+  if (existing) return { teams, teamNo: existing.no };
+  const options = teamsAccepting(teams, teamCount, byId, player);
+  if (options.length === 0) return null;
+  const chosen = shuffleSeeded(options, seed)[0]!;
+  return {
+    teams: withMember(teams, chosen, player.id, teamNames),
+    teamNo: chosen,
+  };
+}
+
+/** Host bấm "bốc nốt": gán toàn bộ người chưa có đội vào slot còn trống. */
+export function autoAssignAll(
+  players: TcPlayer[],
+  teams: TcTeam[],
+  teamCount: number,
+  teamNames: string[],
+  seed: number,
+): { teams: TcTeam[]; assigned: number } {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  let cur = teams;
+  let assigned = 0;
+  // Mỗi vòng gán được 1 người; chặn trên bằng số người để không lặp vô hạn.
+  for (let step = 0; step < players.length + 1; step++) {
+    const taken = takenIdsOf(cur);
+    const remaining = players.filter((p) => !taken.has(p.id));
+    if (remaining.length === 0) break;
+    const order = shuffleSeeded(remaining, (seed + step * 7919) >>> 0);
+    let progressed = false;
+    for (const p of order) {
+      const res = assignPlayer(
+        p,
+        cur,
+        teamCount,
+        teamNames,
+        byId,
+        (seed + step * 104729 + p.joinedAt) >>> 0,
+      );
+      if (res) {
+        cur = res.teams;
+        assigned += 1;
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) break;
+  }
+  return { teams: cur, assigned };
+}
+
+/** Đã xếp xong toàn bộ slot của mọi đội chưa. */
+export function isDrawComplete(
+  teams: TcTeam[],
+  teamCount: number,
+  players: TcPlayer[],
+): boolean {
+  if (teams.length < teamCount) return false;
+  const byId = new Map(players.map((p) => [p.id, p]));
+  for (let no = 1; no <= teamCount; no++) {
+    const t = teams.find((x) => x.no === no);
+    if (!t) return false;
+    if (openSlotsOf(t, byId).length > 0) return false;
+  }
+  return true;
+}
+
 export function takenIdsOf(teams: TcTeam[]): Set<string> {
   const out = new Set<string>();
   for (const t of teams) for (const id of t.members) out.add(id);

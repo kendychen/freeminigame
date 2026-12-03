@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   addPoints,
+  assignPlayer,
+  autoAssignAll,
   buildFixtures,
   computeStandings,
   drawNextTeam,
   finalizeSegment,
   finishMatch,
+  isDrawComplete,
   isTimeUp,
   levelQuota,
+  openSlotsOf,
   progressBracket,
   remainingMs,
   roundRobinRounds,
@@ -71,6 +75,49 @@ describe("drawNextTeam", () => {
     const first = drawNextTeam(roster, new Set(), 2, 2, 3)!;
     const second = drawNextTeam(roster, new Set(first), 2, 2, 3)!;
     expect(second.some((id) => first.includes(id))).toBe(false);
+  });
+});
+
+describe("assignPlayer / autoAssignAll", () => {
+  const players: TcPlayer[] = [
+    player("ma1", "M", "A"),
+    player("ma2", "M", "A"),
+    player("mb1", "M", "B"),
+    player("mb2", "M", "B"),
+    player("fa1", "F", "A"),
+    player("fa2", "F", "A"),
+    player("fb1", "F", "B"),
+    player("fb2", "F", "B"),
+  ];
+  const names: string[] = [];
+
+  it("tự bốc xong 2 đội: mỗi đội đúng 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B", () => {
+    const { teams } = autoAssignAll(players, [], 2, names, 99);
+    expect(teams).toHaveLength(2);
+    for (const t of teams) {
+      const byId = new Map(players.map((p) => [p.id, p]));
+      const slots = openSlotsOf(t, byId);
+      expect(slots).toHaveLength(0);
+      expect(t.members).toHaveLength(4);
+    }
+    const all = teams.flatMap((t) => t.members);
+    expect(new Set(all).size).toBe(8);
+  });
+
+  it("ấn tên 2 lần vẫn chỉ 1 đội, không nhân bản", () => {
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const first = assignPlayer(players[0]!, [], 2, names, byId, 7)!;
+    const again = assignPlayer(players[0]!, first.teams, 2, names, byId, 7)!;
+    expect(again.teams).toHaveLength(1);
+    expect(again.teams[0]!.members).toHaveLength(1);
+    expect(again.teamNo).toBe(first.teamNo);
+  });
+
+  it("isDrawComplete chỉ đúng khi đủ 4 slot mỗi đội", () => {
+    const partial = assignPlayer(players[0]!, [], 2, names, new Map(players.map((p) => [p.id, p])), 3)!;
+    expect(isDrawComplete(partial.teams, 2, players)).toBe(false);
+    const done = autoAssignAll(players, [], 2, names, 5);
+    expect(isDrawComplete(done.teams, 2, players)).toBe(true);
   });
 });
 

@@ -4,14 +4,16 @@ import { createServiceClient } from "@/lib/supabase/service";
 import {
   addPoints,
   addTiebreakPoint,
+  assignPlayer,
+  autoAssignAll,
   buildFixtures,
-  drawNextTeam,
   finalizeSegment,
   finishMatch,
+  isDrawComplete,
   isValidGender,
   isValidLevel,
   progressBracket,
-  takenIdsOf,
+  teamOfPlayer,
 } from "@/lib/tc/rules";
 import type {
   TcDrawInfo,
@@ -101,8 +103,9 @@ export async function POST(
   if (new Date(row.expires_at).getTime() < Date.now()) return bad("expired", 410);
 
   const action = (body.action ?? "").trim();
-  // join + draw mở cho tất cả: VĐV tự bấm quay được, không cần host.
-  const isPublicAction = action === "join" || action === "draw";
+  // join + self-draw mở cho tất cả: VĐV tự ấn tên mình để bốc đội.
+  const isPublicAction =
+    action === "join" || action === "self-draw" || action === "draw";
   if (!isPublicAction && body.hostToken !== row.host_token) {
     return bad("forbidden", 403);
   }
@@ -148,26 +151,52 @@ export async function POST(
       break;
     }
 
-    case "draw": {
-      if (teams.length >= row.team_count) return bad("draw_complete", 409);
-      const seed = randomSeed();
-      const members = drawNextTeam(
-        players,
-        takenIdsOf(teams),
-        row.male_per_team,
-        row.female_per_team,
-        seed,
-      );
-      if (!members) return bad("not_enough_players", 409);
-      const no = teams.length + 1;
+    case "self-draw": {
+      const player = players.find((p) => p.id === body.playerId);
+      if (!player) return bad("player_not_found", 404);
+      // Đã có đội rồi → trả nguyên trạng (bấm lại không đổi đội).
+      if (teamOfPlayer(teams, player.id)) break;
+      const byId = new Map(players.map((p) => [p.id, p]));
       const names = Array.isArray(row.team_names) ? row.team_names : [];
-      teams = [...teams, { no, name: names[no - 1] || `Đội ${no}`, members }];
-      const done = teams.length >= row.team_count;
-      if (done) {
+      const seed = randomSeed();
+      const res = assignPlayer(player, teams, row.team_count, names, byId, seed);
+      if (!res) return bad("no_slot", 409);
+      teams = res.teams;
+      const complete = isDrawComplete(teams, row.team_count, players);
+      if (complete) {
         matches = buildFixtures(teams);
         status = "drawn";
       }
-      draw = { at: nowIso(), seed, lastTeam: no, done };
+      draw = { at: nowIso(), seed, lastTeam: res.teamNo, done: complete };
+      break;
+    }
+
+    case "auto-fill": {
+      const names = Array.isArray(row.team_names) ? row.team_names : [];
+      const seed = randomSeed();
+      const res = autoAssignAll(players, teams, row.team_count, names, seed);
+      teams = res.teams;
+      const complete = isDrawComplete(teams, row.team_count, players);
+      if (complete) {
+        matches = buildFixtures(teams);
+        status = "drawn";
+      }
+      draw = { at: nowIso(), seed, lastTeam: null, done: complete };
+      break;
+    }
+
+    case "draw": {
+      // Tương thích cũ: coi như bốc nốt toàn bộ.
+      const names = Array.isArray(row.team_names) ? row.team_names : [];
+      const seed = randomSeed();
+      const res = autoAssignAll(players, teams, row.team_count, names, seed);
+      teams = res.teams;
+      const complete = isDrawComplete(teams, row.team_count, players);
+      if (complete) {
+        matches = buildFixtures(teams);
+        status = "drawn";
+      }
+      draw = { at: nowIso(), seed, lastTeam: null, done: complete };
       break;
     }
 
