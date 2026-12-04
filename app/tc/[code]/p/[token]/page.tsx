@@ -28,7 +28,6 @@ export default async function TcPlayerPage({
   const state = await fetchEvent(code);
   if (!state) notFound();
   const me = (state.players ?? []).find((p) => p.token === token);
-  if (!me) notFound();
 
   return (
     <div className="flex flex-col flex-1">
@@ -42,7 +41,28 @@ export default async function TcPlayerPage({
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-        <PlayerDrawClient code={code} token={token} playerId={me.id} initial={state} />
+        {me ? (
+          <PlayerDrawClient
+            code={code}
+            token={token}
+            playerId={me.id}
+            initial={state}
+          />
+        ) : (
+          <div className="rounded-lg border p-8 text-center">
+            <h1 className="text-xl font-bold">Link không hợp lệ</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Link này không thuộc VĐV nào trong giải này. Nhờ host gửi lại link
+              riêng của bạn.
+            </p>
+            <Link
+              href={`/tc/${code}`}
+              className="mt-4 inline-block text-sm font-semibold text-primary underline underline-offset-2"
+            >
+              Xem bảng đấu chung
+            </Link>
+          </div>
+        )}
       </main>
     </div>
   );
