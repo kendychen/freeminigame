@@ -49,8 +49,8 @@ export function TcClient({
   initial: TcEventState;
   hostTokenFromUrl: string | null;
 }) {
-  const { state, setState } = useTcEvent(code, initial);
   const [hostToken, setHostToken] = useState<string | null>(hostTokenFromUrl);
+  const { state, setState } = useTcEvent(code, initial, hostToken);
   const [joinName, setJoinName] = useState("");
   const [joinGender, setJoinGender] = useState<"M" | "F">("M");
   const [joinLevel, setJoinLevel] = useState<"A" | "B">("B");
@@ -113,6 +113,16 @@ export function TcClient({
   const quotaF = levelQuota(state.female_per_team);
   const countLevel = (g: "M" | "F", l: "A" | "B") =>
     (state.players ?? []).filter((p) => p.gender === g && p.level === l).length;
+  const needSlots = [
+    { label: "Nam A", need: state.team_count * quotaM.a, have: countLevel("M", "A") },
+    { label: "Nam B", need: state.team_count * quotaM.b, have: countLevel("M", "B") },
+    { label: "Nữ A", need: state.team_count * quotaF.a, have: countLevel("F", "A") },
+    { label: "Nữ B", need: state.team_count * quotaF.b, have: countLevel("F", "B") },
+  ];
+  const missing = needSlots.filter((s) => s.have < s.need);
+  const missingHint = missing.length
+    ? `Thiếu ${missing.map((s) => `${s.need - s.have} ${s.label}`).join(", ")}.`
+    : "";
 
   const teamName = (no: number) =>
     state.teams.find((t) => t.no === no)?.name ?? `Đội ${no}`;
@@ -214,6 +224,12 @@ export function TcClient({
                 Nữ B: {countLevel("F", "B")}/{state.team_count * quotaF.b}
               </span>
             </div>
+            {missingHint && (
+              <div className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                <strong>Chưa đủ VĐV để bốc đủ {state.team_count} đội.</strong>{" "}
+                {missingHint}
+              </div>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
             <form

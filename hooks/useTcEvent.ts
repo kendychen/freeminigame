@@ -5,7 +5,11 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { TcEventState } from "@/lib/tc/types";
 
 /** Đồng bộ state giải đấu: Supabase Realtime, fallback poll 3s. */
-export function useTcEvent(code: string, initial: TcEventState) {
+export function useTcEvent(
+  code: string,
+  initial: TcEventState,
+  hostToken?: string | null,
+) {
   const [state, setState] = useState<TcEventState>(initial);
 
   useEffect(() => {
@@ -16,9 +20,12 @@ export function useTcEvent(code: string, initial: TcEventState) {
     if (!code) return;
     let active = true;
     let poll: ReturnType<typeof setInterval> | undefined;
+    const url = hostToken
+      ? `/api/tc/${code}?host=${encodeURIComponent(hostToken)}`
+      : `/api/tc/${code}`;
 
     const refresh = async () => {
-      const res = await fetch(`/api/tc/${code}`, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store" });
       if (res.ok && active) {
         setState((await res.json()) as TcEventState);
       }
@@ -51,7 +58,7 @@ export function useTcEvent(code: string, initial: TcEventState) {
       if (poll) clearInterval(poll);
       sb.removeChannel(channel);
     };
-  }, [code]);
+  }, [code, hostToken]);
 
   return { state, setState };
 }

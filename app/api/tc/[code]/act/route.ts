@@ -315,8 +315,13 @@ export async function POST(
   if (upErr) return bad(upErr.message, 500);
 
   const { host_token: _omit, ...rest } = row;
+  // Chỉ host thấy token VĐV; người chơi/khán giả nhận state đã khử token.
+  const hostVerified = body.hostToken === row.host_token;
+  const safePlayers = hostVerified
+    ? players
+    : players.map((p) => ({ ...p, token: undefined }));
   return NextResponse.json(
-    { ...rest, ...patch },
+    { ...rest, ...patch, players: safePlayers, isHost: hostVerified },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

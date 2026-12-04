@@ -7,10 +7,14 @@ const FIELDS =
   "code, title, status, team_count, male_per_team, female_per_team, team_names, players, teams, draw, matches, live, created_at, updated_at, expires_at";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ code: string }> },
 ) {
   const { code } = await ctx.params;
+  const hostToken =
+    new URL(req.url).searchParams.get("host") ??
+    req.headers.get("x-tc-host") ??
+    "";
   let sb;
   try {
     sb = createServiceClient();
@@ -19,7 +23,7 @@ export async function GET(
   }
   const { data, error } = await sb
     .from("tc_events")
-    .select(FIELDS)
+    .select(`${FIELDS}, host_token`)
     .eq("code", code)
     .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -27,5 +31,19 @@ export async function GET(
   if (new Date(data.expires_at).getTime() < Date.now()) {
     return NextResponse.json({ error: "expired" }, { status: 410 });
   }
-  return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
+
+  const { host_token, ...rest } = data as Record<string, unknown> & {
+    host_token?: string;
+    players?: Array<Record<string, unknown>>;
+  };
+  const isHost = Boolean(host_token) && hostToken === host_token;
+  // Token của VĐV = chìa khoá bốc hộ → chỉ host được thấy.
+  const players = (rest.players ?? []).map((p) =>
+    isHost ? p : { ...p, token: undefined },
+  );
+
+  return NextResponse.json(
+    { ...rest, players, isHost },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

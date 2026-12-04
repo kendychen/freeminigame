@@ -1,22 +1,42 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { headers } from "next/headers";
 import { Trophy } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
-import type { TcEventState } from "@/lib/tc/types";
+import { createServiceClient } from "@/lib/supabase/service";
+import type { TcEventState, TcPlayer } from "@/lib/tc/types";
 import { PlayerDrawClient } from "./PlayerDrawClient";
 
 export const dynamic = "force-dynamic";
 
-async function fetchEvent(code: string): Promise<TcEventState | null> {
-  const h = await headers();
-  const host = h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? "http";
-  const res = await fetch(`${proto}://${host}/api/tc/${code}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) return null;
-  return (await res.json()) as TcEventState;
+interface Row extends TcEventState {
+  host_token?: string;
+}
+
+/** Đọc thẳng DB (token là bí mật nên không lấy qua API công khai). */
+async function loadByToken(
+  code: string,
+  token: string,
+): Promise<
+  { state: TcEventState; me: TcPlayer | null } | { state: null; me: null }
+> {
+  let sb;
+  try {
+    sb = createServiceClient();
+  } catch {
+    return { state: null, me: null };
+  }
+  const { data } = await sb.from("tc_events").select("*").eq("code", code).maybeSingle();
+  if (!data) return { state: null, me: null };
+  const row = data as unknown as Row;
+  const players = Array.isArray(row.players) ? row.players : [];
+  const me = players.find((p) => p.token === token) ?? null;
+  const { host_token, ...rest } = row;
+  void host_token;
+  const state: TcEventState = {
+    ...rest,
+    players: players.map((p) => ({ ...p, token: undefined })),
+  };
+  return { state, me };
 }
 
 export default async function TcPlayerPage({
@@ -25,9 +45,8 @@ export default async function TcPlayerPage({
   params: Promise<{ code: string; token: string }>;
 }) {
   const { code, token } = await params;
-  const state = await fetchEvent(code);
+  const { state, me } = await loadByToken(code, token);
   if (!state) notFound();
-  const me = (state.players ?? []).find((p) => p.token === token);
 
   return (
     <div className="flex flex-col flex-1">
