@@ -58,9 +58,11 @@ export interface TcMatch {
 
 export interface TcLive {
   matchId: string | null;
-  /** ISO — mốc bắt đầu (hoặc tiếp tục) hiện tại; null khi đang tạm dừng. */
+  /** Nội dung đang thi đấu: 0 = Đôi Nam, 1 = Đôi Nữ, 2 = Đôi Nam Nữ. */
+  segIdx?: number;
+  /** ISO — mốc bắt đầu (hoặc tiếp tục) của NỘI DUNG hiện tại; null khi tạm dừng. */
   startedAt: string | null;
-  /** Tổng thời gian đã chạy trước lần tạm dừng gần nhất. */
+  /** Thời gian đã chạy của nội dung hiện tại trước lần tạm dừng gần nhất. */
   accumMs?: number;
   /** ISO lúc tạm dừng; null/undefined nghĩa là đang chạy. */
   pausedAt?: string | null;

@@ -11,15 +11,18 @@ import {
   finishMatch,
   isDrawComplete,
   isLiveRunning,
+  isSegmentOver,
   isTimeUp,
   levelQuota,
   openSlotsOf,
   progressBracket,
   remainingMs,
   roundRobinRounds,
+  segmentElapsedMs,
   segmentIndexFromElapsed,
   segmentRemainingMs,
   segmentScores,
+  totalElapsedMs,
 } from "@/lib/tc/rules";
 import type { TcMatch, TcPlayer, TcTeam } from "@/lib/tc/types";
 
@@ -253,6 +256,28 @@ describe("đồng hồ tạm dừng", () => {
     expect(segmentRemainingMs(4 * 60 * 1000)).toBe(6 * 60 * 1000);
     expect(segmentRemainingMs(10 * 60 * 1000)).toBe(10 * 60 * 1000);
     expect(segmentRemainingMs(13 * 60 * 1000)).toBe(7 * 60 * 1000);
+  });
+});
+
+describe("đồng hồ theo nội dung", () => {
+  const t0 = new Date("2026-01-01T00:00:00.000Z").getTime();
+  const live = (segIdx = 0) => ({
+    segIdx,
+    startedAt: new Date(t0).toISOString(),
+    accumMs: 0,
+    pausedAt: null,
+  });
+
+  it("chạm 10 phút là dừng, không vượt quá 10:00", () => {
+    const l = live(0);
+    expect(segmentElapsedMs(l, t0 + 25 * 60 * 1000)).toBe(10 * 60 * 1000);
+    expect(isSegmentOver(l, t0 + 25 * 60 * 1000)).toBe(true);
+    expect(isSegmentOver(l, t0 + 5 * 60 * 1000)).toBe(false);
+  });
+
+  it("tổng thời gian = nội dung đã xong × 10 phút + nội dung đang đá", () => {
+    expect(totalElapsedMs(live(1), t0 + 3 * 60 * 1000)).toBe(13 * 60 * 1000);
+    expect(totalElapsedMs(live(2), t0 + 12 * 60 * 1000)).toBe(30 * 60 * 1000);
   });
 });
 

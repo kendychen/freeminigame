@@ -504,6 +504,44 @@ export function segmentRemainingMs(elapsedMs: number): number {
 }
 
 /**
+ * Đồng hồ của NỘI DUNG hiện tại, tối đa 10 phút.
+ * Chạm 10 phút là tự dừng — trọng tài phải bấm "Bắt đầu" nội dung kế.
+ */
+export function segmentElapsedMs(
+  live: { startedAt?: string | null; accumMs?: number; pausedAt?: string | null } | null,
+  now: number,
+): number {
+  return Math.min(SEGMENT_MS, elapsedMsOf(live, now));
+}
+
+/** Đã hết 10 phút của nội dung hiện tại. */
+export function isSegmentOver(
+  live: { startedAt?: string | null; accumMs?: number; pausedAt?: string | null } | null,
+  now: number,
+): boolean {
+  return elapsedMsOf(live, now) >= SEGMENT_MS;
+}
+
+/** Tổng thời gian thi đấu đã dùng = các nội dung đã xong + nội dung đang đá. */
+export function totalElapsedMs(
+  live:
+    | {
+        segIdx?: number;
+        startedAt?: string | null;
+        accumMs?: number;
+        pausedAt?: string | null;
+      }
+    | null,
+  now: number,
+): number {
+  if (!live) return 0;
+  return Math.min(
+    MATCH_MS,
+    (live.segIdx ?? 0) * SEGMENT_MS + segmentElapsedMs(live, now),
+  );
+}
+
+/**
  * Đồng hồ trận: cộng dồn thời gian đã chạy + phần đang chạy (nếu không tạm dừng).
  * Tạm dừng thì đứng yên, không trôi.
  */

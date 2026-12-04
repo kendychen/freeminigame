@@ -226,6 +226,7 @@ export async function POST(
       );
       live = {
         matchId: m.id,
+        segIdx: 0,
         startedAt: nowIso(),
         accumMs: 0,
         pausedAt: null,
@@ -269,11 +270,34 @@ export async function POST(
       break;
     }
 
-    case "segment": {
+    case "segment":
+    case "next-segment": {
       if (!live?.matchId) return bad("no_live_match", 409);
+      const idx = live.segIdx ?? 0;
+      // Chốt điểm nội dung hiện tại (nếu chưa chốt).
       matches = matches.map((m) =>
-        m.id === live!.matchId ? finalizeSegment(m) : m,
+        m.id === live!.matchId && m.segments.length <= idx
+          ? finalizeSegment(m)
+          : m,
       );
+      if (idx >= 2) {
+        // Nội dung cuối: dừng đồng hồ, chờ trọng tài bấm Kết thúc trận.
+        live = {
+          ...live,
+          accumMs: elapsedMsOf(live, Date.now()),
+          startedAt: null,
+          pausedAt: nowIso(),
+        };
+      } else {
+        // Sang nội dung kế và BẮT ĐẦU đồng hồ mới từ 10:00.
+        live = {
+          ...live,
+          segIdx: idx + 1,
+          startedAt: nowIso(),
+          accumMs: 0,
+          pausedAt: null,
+        };
+      }
       break;
     }
 

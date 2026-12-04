@@ -17,18 +17,17 @@ import { toast } from "@/components/ui/toast";
 import { useTcEvent } from "@/hooks/useTcEvent";
 import {
   computeStandings,
-  elapsedMsOf,
   isLiveRunning,
-  isTimeUp,
+  isSegmentOver,
   levelQuota,
-  remainingMs,
-  segmentIndexFromElapsed,
-  segmentRemainingMs,
+  segmentElapsedMs,
   segmentScores,
+  totalElapsedMs,
 } from "@/lib/tc/rules";
 import {
   MATCH_MS,
   SEGMENT_LABELS,
+  SEGMENT_MS,
   TIEBREAK_TARGET,
   type TcEventState,
   type TcMatch,
@@ -117,7 +116,10 @@ export function TcClient({
   const liveMatch = live?.matchId
     ? state.matches.find((m) => m.id === live.matchId) ?? null
     : null;
-  const elapsed = elapsedMsOf(live, now);
+  const segIdx = Math.min(2, live?.segIdx ?? 0);
+  const segLeft = Math.max(0, SEGMENT_MS - segmentElapsedMs(live, now));
+  const segOver = isSegmentOver(live, now);
+  const totalElapsed = totalElapsedMs(live, now);
 
   // Có trận bắt đầu thì nhảy sang tab Trận đấu.
   useEffect(() => {
@@ -535,28 +537,27 @@ export function TcClient({
               <Clock className="size-5 text-primary" />
               {teamName(liveMatch.teamA)} vs {teamName(liveMatch.teamB)}
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
-                {SEGMENT_LABELS[segmentIndexFromElapsed(elapsed)]} · hiệp{" "}
-                {segmentIndexFromElapsed(elapsed) + 1}/3
+                {SEGMENT_LABELS[segIdx]} · {segIdx + 1}/3
               </span>
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-lg text-foreground">
-                {mmss(remainingMs(elapsed))}
+                {mmss(segLeft)}
               </span>
-              <span>trận còn lại / {mmss(MATCH_MS)}</span>
-              <span className="rounded border px-2 py-0.5 text-xs">
-                {SEGMENT_LABELS[segmentIndexFromElapsed(elapsed)]} · còn{" "}
-                {mmss(segmentRemainingMs(elapsed))}
+              <span>
+                nội dung này · tổng còn{" "}
+                {mmss(Math.max(0, MATCH_MS - totalElapsed))}
               </span>
-              {!isLiveRunning(live) && (
-                <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600">
-                  ĐANG TẠM DỪNG
+              {segOver ? (
+                <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+                  HẾT 10 PHÚT — chờ trọng tài bấm Bắt đầu
                 </span>
-              )}
-              {isTimeUp(elapsed) && (
-                <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
-                  Hết 30 phút — đánh hết rally hiện tại rồi chốt
-                </span>
+              ) : (
+                !isLiveRunning(live) && (
+                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600">
+                    ĐANG TẠM DỪNG
+                  </span>
+                )
               )}
               {live?.tiebreak && (
                 <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-600">
@@ -619,12 +620,29 @@ export function TcClient({
             </div>
             {isHost && liveMatch.status !== "done" && (
               <div className="flex flex-wrap gap-2">
+                {segIdx < 2 ? (
+                  <Button
+                    onClick={() => void act({ action: "next-segment" })}
+                    disabled={busy}
+                  >
+                    <Play className="mr-1 size-4" /> Bắt đầu{" "}
+                    {SEGMENT_LABELS[segIdx + 1]}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    onClick={() => void act({ action: "next-segment" })}
+                    disabled={busy}
+                  >
+                    <Check className="mr-1 size-4" /> Chốt nội dung cuối
+                  </Button>
+                )}
                 <Button
                   variant={isLiveRunning(live) ? "default" : "outline"}
                   onClick={() =>
                     void act({ action: isLiveRunning(live) ? "pause" : "resume" })
                   }
-                  disabled={busy}
+                  disabled={busy || segOver}
                 >
                   {isLiveRunning(live) ? (
                     <>
@@ -635,13 +653,6 @@ export function TcClient({
                       <Play className="mr-1 size-4" /> Tiếp tục
                     </>
                   )}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => void act({ action: "segment" })}
-                  disabled={busy}
-                >
-                  <Check className="mr-1 size-4" /> Chốt nội dung
                 </Button>
                 <Button onClick={() => void act({ action: "finish" })} disabled={busy}>
                   Kết thúc trận
