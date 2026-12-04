@@ -43,6 +43,8 @@ function mmss(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+type Tab = "players" | "teams" | "matches" | "standings";
+
 export function TcClient({
   code,
   initial,
@@ -54,6 +56,11 @@ export function TcClient({
 }) {
   const [hostToken, setHostToken] = useState<string | null>(hostTokenFromUrl);
   const { state, setState } = useTcEvent(code, initial, hostToken);
+  const [tab, setTab] = useState<Tab>(() => {
+    if (initial.status === "lobby") return "players";
+    if (initial.live?.matchId) return "matches";
+    return initial.status === "drawn" ? "teams" : "matches";
+  });
   const [joinName, setJoinName] = useState("");
   const [joinGender, setJoinGender] = useState<"M" | "F">("M");
   const [joinLevel, setJoinLevel] = useState<"A" | "B">("B");
@@ -111,6 +118,11 @@ export function TcClient({
     ? state.matches.find((m) => m.id === live.matchId) ?? null
     : null;
   const elapsed = elapsedMsOf(live, now);
+
+  // Có trận bắt đầu thì nhảy sang tab Trận đấu.
+  useEffect(() => {
+    if (live?.matchId) setTab("matches");
+  }, [live?.matchId]);
 
   const quotaM = levelQuota(state.male_per_team);
   const quotaF = levelQuota(state.female_per_team);
@@ -202,7 +214,57 @@ export function TcClient({
           </Button>
         </div>
       </div>
-      {state.status === "lobby" && (
+
+      <div className="sticky top-0 z-20 -mx-4 flex gap-1 overflow-x-auto border-b bg-background/95 px-4 py-2 backdrop-blur">
+        {[
+          {
+            key: "players" as Tab,
+            label: "VĐV",
+            badge: `${teamByPlayer.size}/${(state.players ?? []).length}`,
+          },
+          {
+            key: "teams" as Tab,
+            label: "Đội hình",
+            badge: `${state.teams.length}/${state.team_count}`,
+          },
+          {
+            key: "matches" as Tab,
+            label: "Trận đấu",
+            badge: live?.matchId
+              ? "live"
+              : state.matches.length
+                ? `${state.matches.filter((m) => m.status === "done").length}/${state.matches.length}`
+                : "",
+          },
+          { key: "standings" as Tab, label: "BXH", badge: "" },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            aria-current={tab === t.key ? "page" : undefined}
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors",
+              tab === t.key
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-secondary",
+            )}
+          >
+            {t.label}
+            {t.badge && (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+                  tab === t.key ? "bg-primary-foreground/20" : "bg-secondary",
+                )}
+              >
+                {t.badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {tab === "players" && state.status === "lobby" && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -354,7 +416,7 @@ export function TcClient({
         </Card>
       )}
 
-      {isHost && (state.players ?? []).length > 0 && (
+      {tab === "players" && isHost && (state.players ?? []).length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -400,7 +462,7 @@ export function TcClient({
         </Card>
       )}
 
-      {isHost && state.status === "lobby" && (
+      {tab === "teams" && isHost && state.status === "lobby" && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -435,7 +497,7 @@ export function TcClient({
           </CardContent>
         </Card>
       )}
-      {state.teams.length > 0 && (
+      {tab === "teams" && state.teams.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>
@@ -446,7 +508,7 @@ export function TcClient({
               {state.female_per_team} Nữ.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {state.teams.map((t) => (
               <div key={t.no} className="rounded-lg border p-3">
                 <div className="flex items-center gap-2 font-semibold">
@@ -466,7 +528,7 @@ export function TcClient({
         </Card>
       )}
 
-      {liveMatch && (
+      {tab === "matches" && liveMatch && (
         <Card className="border-primary/50">
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
@@ -516,7 +578,7 @@ export function TcClient({
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
                       {teamName(side === "a" ? liveMatch.teamA : liveMatch.teamB)}
                     </div>
-                    <div className="text-5xl font-black tabular-nums">{score}</div>
+                    <div className="text-4xl font-black tabular-nums sm:text-5xl">{score}</div>
                     {isHost && (
                       <div className="mt-1 flex items-center justify-center gap-1">
                         <Button
@@ -610,7 +672,7 @@ export function TcClient({
           </CardContent>
         </Card>
       )}
-      {state.matches.length > 0 && (
+      {tab === "matches" && state.matches.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -684,7 +746,8 @@ export function TcClient({
         </Card>
       )}
 
-      {state.teams.length >= 4 &&
+      {tab === "standings" &&
+        state.teams.length >= 4 &&
         (["A", "B"] as const).map((g) => {
           const rows = computeStandings(state.teams, state.matches, g);
           if (rows.length === 0) return null;
