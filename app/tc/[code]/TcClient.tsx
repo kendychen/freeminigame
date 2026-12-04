@@ -214,6 +214,20 @@ export function TcClient({
           <Button variant="outline" size="sm" onClick={() => void copyLink()}>
             <Copy className="mr-1 size-4" /> Link
           </Button>
+          {isHost && state.referee_token && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void copyText(
+                  `${window.location.origin}/tc/${code}/r/${state.referee_token}`,
+                  "Link trọng tài",
+                )
+              }
+            >
+              <Copy className="mr-1 size-4" /> Trọng tài
+            </Button>
+          )}
         </div>
       </div>
 

@@ -82,9 +82,11 @@ export async function POST(req: Request) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = codeGen();
     const hostToken = tokenGen();
+    const refereeToken = tokenGen();
     const { error } = await supabase.from("tc_events").insert({
       code,
       host_token: hostToken,
+      referee_token: refereeToken,
       owner_id: ownerId,
       title,
       team_count: teamCount,

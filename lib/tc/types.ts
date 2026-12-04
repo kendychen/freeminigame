@@ -91,6 +91,9 @@ export interface TcEventState {
   draw: TcDrawInfo | null;
   matches: TcMatch[];
   live: TcLive | null;
+  /** Chỉ host nhận được field này (link gửi trọng tài). */
+  referee_token?: string;
+  isHost?: boolean;
   created_at: string;
   updated_at: string;
   expires_at: string;

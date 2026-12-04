@@ -40,6 +40,7 @@ interface Body {
   level?: string;
   playerId?: string;
   playerToken?: string;
+  refereeToken?: string;
   matchId?: string;
   side?: "a" | "b";
   delta?: number;
@@ -62,6 +63,7 @@ interface Row {
   updated_at: string;
   expires_at: string;
   host_token: string;
+  referee_token?: string | null;
 }
 
 const bad = (error: string, status = 400) =>
@@ -97,7 +99,7 @@ export async function POST(
 
   const { data, error } = await sb
     .from("tc_events")
-    .select(`${FIELDS}, host_token`)
+    .select(`${FIELDS}, host_token, referee_token`)
     .eq("code", code)
     .maybeSingle();
   if (error) return bad(error.message, 500);
@@ -106,11 +108,26 @@ export async function POST(
   if (new Date(row.expires_at).getTime() < Date.now()) return bad("expired", 410);
 
   const action = (body.action ?? "").trim();
-  // join + self-draw mở cho tất cả: VĐV tự ấn tên mình để bốc đội.
-  const isPublicAction =
-    action === "join" || action === "self-draw" || action === "draw";
-  if (!isPublicAction && body.hostToken !== row.host_token) {
-    return bad("forbidden", 403);
+  // VĐV tự bấm (join/self-draw) — không cần token. Trọng tài chỉ được các thao
+  // tác điều hành trận. Việc quản lý giải (reset, bốc nốt, xoá người) chỉ host.
+  const PUBLIC_ACTIONS = new Set(["join", "self-draw", "draw"]);
+  const REFEREE_ACTIONS = new Set([
+    "start",
+    "score",
+    "pause",
+    "resume",
+    "segment",
+    "next-segment",
+    "finish",
+    "tiebreak",
+    "forfeit",
+  ]);
+  const hostOk = body.hostToken === row.host_token;
+  const refereeOk =
+    Boolean(row.referee_token) && body.refereeToken === row.referee_token;
+  if (!PUBLIC_ACTIONS.has(action)) {
+    const allowed = REFEREE_ACTIONS.has(action) ? hostOk || refereeOk : hostOk;
+    if (!allowed) return bad("forbidden", 403);
   }
 
   let players: TcPlayer[] = Array.isArray(row.players) ? row.players : [];
@@ -364,7 +381,7 @@ export async function POST(
     .eq("code", code);
   if (upErr) return bad(upErr.message, 500);
 
-  const { host_token: _omit, ...rest } = row;
+  const { host_token: _omit, referee_token: _omitRef, ...rest } = row;
   // Chỉ host thấy token VĐV; người chơi/khán giả nhận state đã khử token.
   const hostVerified = body.hostToken === row.host_token;
   const safePlayers = hostVerified

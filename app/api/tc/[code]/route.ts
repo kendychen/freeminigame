@@ -23,7 +23,7 @@ export async function GET(
   }
   const { data, error } = await sb
     .from("tc_events")
-    .select(`${FIELDS}, host_token`)
+    .select(`${FIELDS}, host_token, referee_token`)
     .eq("code", code)
     .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -32,8 +32,9 @@ export async function GET(
     return NextResponse.json({ error: "expired" }, { status: 410 });
   }
 
-  const { host_token, ...rest } = data as Record<string, unknown> & {
+  const { host_token, referee_token, ...rest } = data as Record<string, unknown> & {
     host_token?: string;
+    referee_token?: string;
     players?: Array<Record<string, unknown>>;
   };
   const isHost = Boolean(host_token) && hostToken === host_token;
@@ -43,7 +44,7 @@ export async function GET(
   );
 
   return NextResponse.json(
-    { ...rest, players, isHost },
+    { ...rest, players, isHost, referee_token: isHost ? referee_token : undefined },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
