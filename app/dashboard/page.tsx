@@ -37,7 +37,7 @@ export default async function DashboardPage() {
       .order("created_at", { ascending: false }),
     svc
       .from("tc_events")
-      .select("code, title, status, team_count, created_at")
+      .select("code, title, status, team_count, host_token, created_at")
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
   ]);
@@ -206,7 +206,7 @@ export default async function DashboardPage() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {tcList.map((e) => (
-                <Link key={e.code} href={`/tc/${e.code}`}>
+                <Link key={e.code} href={`/tc/${e.code}?host=${e.host_token}`}>
                   <Card className="transition-shadow hover:shadow-md">
                     <CardHeader className="pb-2">
                       <CardTitle className="flex items-center justify-between gap-2 text-base min-w-0">
@@ -224,7 +224,7 @@ export default async function DashboardPage() {
                               : e.status === "done"
                                 ? "Hoàn thành"
                                 : "Đã đóng"}{" "}
-                        · mã {e.code}
+                        · mã {e.code} · <span className="font-medium">mở bằng quyền host</span>
                       </CardDescription>
                     </CardHeader>
                   </Card>
