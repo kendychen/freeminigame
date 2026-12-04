@@ -173,7 +173,7 @@ export async function POST(
 
     case "ensure-tokens": {
       // Host tạo link riêng cho những VĐV chưa có token (giải cũ).
-      if (status !== "lobby") break;
+      if (status !== "lobby" && status !== "drawn") break;
       players = players.map((p) => (p.token ? p : { ...p, token: tokenGen() }));
       break;
     }

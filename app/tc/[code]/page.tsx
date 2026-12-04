@@ -9,11 +9,15 @@ import { TcClient } from "./TcClient";
 
 export const dynamic = "force-dynamic";
 
-async function fetchEvent(code: string): Promise<TcEventState | null> {
+async function fetchEvent(
+  code: string,
+  hostToken?: string | null,
+): Promise<TcEventState | null> {
   const h = await headers();
   const host = h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? "http";
-  const res = await fetch(`${proto}://${host}/api/tc/${code}`, {
+  const qs = hostToken ? `?host=${encodeURIComponent(hostToken)}` : "";
+  const res = await fetch(`${proto}://${host}/api/tc/${code}${qs}`, {
     cache: "no-store",
   });
   if (!res.ok) return null;
@@ -29,7 +33,7 @@ export default async function TcPage({
 }) {
   const { code } = await params;
   const sp = await searchParams;
-  const state = await fetchEvent(code);
+  const state = await fetchEvent(code, sp.host ?? null);
   if (!state) notFound();
 
   return (

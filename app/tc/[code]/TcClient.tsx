@@ -152,7 +152,8 @@ export function TcClient({
 
   // Host: sinh token cho VĐV của giải cũ (chưa có link riêng).
   useEffect(() => {
-    if (!isHost || state.status !== "lobby") return;
+    if (!isHost) return;
+    if (state.status !== "lobby" && state.status !== "drawn") return;
     if ((state.players ?? []).every((p) => p.token)) return;
     void act({ action: "ensure-tokens" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -432,7 +433,9 @@ export function TcClient({
         </Card>
       )}
 
-      {tab === "players" && isHost && (state.players ?? []).length > 0 && (
+      {(tab === "players" || tab === "teams") &&
+        isHost &&
+        (state.players ?? []).length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
