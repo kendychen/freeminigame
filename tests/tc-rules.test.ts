@@ -6,9 +6,11 @@ import {
   buildFixtures,
   computeStandings,
   drawNextTeam,
+  elapsedMsOf,
   finalizeSegment,
   finishMatch,
   isDrawComplete,
+  isLiveRunning,
   isTimeUp,
   levelQuota,
   openSlotsOf,
@@ -16,6 +18,7 @@ import {
   remainingMs,
   roundRobinRounds,
   segmentIndexFromElapsed,
+  segmentRemainingMs,
   segmentScores,
 } from "@/lib/tc/rules";
 import type { TcMatch, TcPlayer, TcTeam } from "@/lib/tc/types";
@@ -218,6 +221,38 @@ describe("progressBracket", () => {
   it("chưa xong vòng bảng thì để trống", () => {
     const out = progressBracket(buildFixtures(eightTeams), eightTeams);
     expect(out.find((m) => m.id === "SF-1")!.teamA).toBe(0);
+  });
+});
+
+describe("đồng hồ tạm dừng", () => {
+  const t0 = new Date("2026-01-01T00:00:00.000Z").getTime();
+
+  it("đang chạy thì cộng dồn theo thời gian thực", () => {
+    const live = { startedAt: new Date(t0).toISOString(), accumMs: 0, pausedAt: null };
+    expect(elapsedMsOf(live, t0 + 5000)).toBe(5000);
+  });
+
+  it("tạm dừng thì đứng yên", () => {
+    const live = {
+      startedAt: null,
+      accumMs: 12000,
+      pausedAt: new Date(t0).toISOString(),
+    };
+    expect(elapsedMsOf(live, t0 + 60000)).toBe(12000);
+    expect(isLiveRunning(live)).toBe(false);
+  });
+
+  it("tiếp tục thì cộng dồn từ mốc đã lưu", () => {
+    const live = { startedAt: new Date(t0 + 60000).toISOString(), accumMs: 12000, pausedAt: null };
+    expect(elapsedMsOf(live, t0 + 63000)).toBe(15000);
+    expect(isLiveRunning(live)).toBe(true);
+  });
+
+  it("còn lại của nội dung đếm lùi trong từng 10 phút", () => {
+    expect(segmentRemainingMs(0)).toBe(10 * 60 * 1000);
+    expect(segmentRemainingMs(4 * 60 * 1000)).toBe(6 * 60 * 1000);
+    expect(segmentRemainingMs(10 * 60 * 1000)).toBe(10 * 60 * 1000);
+    expect(segmentRemainingMs(13 * 60 * 1000)).toBe(7 * 60 * 1000);
   });
 });
 

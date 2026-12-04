@@ -7,6 +7,7 @@ import {
   assignPlayer,
   autoAssignAll,
   buildFixtures,
+  elapsedMsOf,
   finalizeSegment,
   finishMatch,
   isDrawComplete,
@@ -223,8 +224,33 @@ export async function POST(
       matches = matches.map((x) =>
         x.id === m.id ? { ...x, status: "live" as const } : x,
       );
-      live = { matchId: m.id, startedAt: nowIso(), tiebreak: false };
+      live = {
+        matchId: m.id,
+        startedAt: nowIso(),
+        accumMs: 0,
+        pausedAt: null,
+        tiebreak: false,
+      };
       status = "live";
+      break;
+    }
+
+    case "pause": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      if (live.pausedAt || !live.startedAt) break;
+      live = {
+        ...live,
+        accumMs: elapsedMsOf(live, Date.now()),
+        startedAt: null,
+        pausedAt: nowIso(),
+      };
+      break;
+    }
+
+    case "resume": {
+      if (!live?.matchId) return bad("no_live_match", 409);
+      if (!live.pausedAt) break;
+      live = { ...live, startedAt: nowIso(), pausedAt: null };
       break;
     }
 

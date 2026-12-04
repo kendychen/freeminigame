@@ -58,8 +58,12 @@ export interface TcMatch {
 
 export interface TcLive {
   matchId: string | null;
-  /** ISO — bấm "Bắt đầu" thì set, 30 phút tính từ đây. */
+  /** ISO — mốc bắt đầu (hoặc tiếp tục) hiện tại; null khi đang tạm dừng. */
   startedAt: string | null;
+  /** Tổng thời gian đã chạy trước lần tạm dừng gần nhất. */
+  accumMs?: number;
+  /** ISO lúc tạm dừng; null/undefined nghĩa là đang chạy. */
+  pausedAt?: string | null;
   /** Đang đá tie-break Đôi Nam Nữ (5 điểm). */
   tiebreak: boolean;
 }

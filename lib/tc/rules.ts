@@ -497,6 +497,34 @@ export function remainingMs(elapsedMs: number): number {
   return Math.max(0, MATCH_MS - elapsedMs);
 }
 
+/** Thời gian còn lại của nội dung đang thi đấu (10 phút/nội dung). */
+export function segmentRemainingMs(elapsedMs: number): number {
+  const within = elapsedMs % SEGMENT_MS;
+  return Math.max(0, SEGMENT_MS - within);
+}
+
+/**
+ * Đồng hồ trận: cộng dồn thời gian đã chạy + phần đang chạy (nếu không tạm dừng).
+ * Tạm dừng thì đứng yên, không trôi.
+ */
+export function elapsedMsOf(
+  live: { startedAt?: string | null; accumMs?: number; pausedAt?: string | null } | null,
+  now: number,
+): number {
+  if (!live) return 0;
+  const base = live.accumMs ?? 0;
+  if (live.pausedAt) return base;
+  if (!live.startedAt) return base;
+  return base + Math.max(0, now - new Date(live.startedAt).getTime());
+}
+
+/** Đồng hồ có đang chạy không. */
+export function isLiveRunning(
+  live: { startedAt?: string | null; pausedAt?: string | null } | null,
+): boolean {
+  return Boolean(live && live.startedAt && !live.pausedAt);
+}
+
 export function isTimeUp(elapsedMs: number): boolean {
   return elapsedMs >= MATCH_MS;
 }

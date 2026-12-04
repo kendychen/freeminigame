@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Clock, Copy, Dices, Link2, Minus, Plus, RotateCcw, Trophy, Users } from "lucide-react";
+import { ArrowLeft, Check, Clock, Copy, Dices, Link2, Minus, Pause, Play, Plus, RotateCcw, Trophy, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,10 +17,13 @@ import { toast } from "@/components/ui/toast";
 import { useTcEvent } from "@/hooks/useTcEvent";
 import {
   computeStandings,
+  elapsedMsOf,
+  isLiveRunning,
   isTimeUp,
   levelQuota,
   remainingMs,
   segmentIndexFromElapsed,
+  segmentRemainingMs,
   segmentScores,
 } from "@/lib/tc/rules";
 import {
@@ -107,7 +110,7 @@ export function TcClient({
   const liveMatch = live?.matchId
     ? state.matches.find((m) => m.id === live.matchId) ?? null
     : null;
-  const elapsed = live?.startedAt ? now - new Date(live.startedAt).getTime() : 0;
+  const elapsed = elapsedMsOf(live, now);
 
   const quotaM = levelQuota(state.male_per_team);
   const quotaF = levelQuota(state.female_per_team);
@@ -478,7 +481,16 @@ export function TcClient({
               <span className="font-mono text-lg text-foreground">
                 {mmss(remainingMs(elapsed))}
               </span>
-              <span>còn lại / {mmss(MATCH_MS)}</span>
+              <span>trận còn lại / {mmss(MATCH_MS)}</span>
+              <span className="rounded border px-2 py-0.5 text-xs">
+                {SEGMENT_LABELS[segmentIndexFromElapsed(elapsed)]} · còn{" "}
+                {mmss(segmentRemainingMs(elapsed))}
+              </span>
+              {!isLiveRunning(live) && (
+                <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600">
+                  ĐANG TẠM DỪNG
+                </span>
+              )}
               {isTimeUp(elapsed) && (
                 <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
                   Hết 30 phút — đánh hết rally hiện tại rồi chốt
@@ -509,18 +521,20 @@ export function TcClient({
                       <div className="mt-1 flex items-center justify-center gap-1">
                         <Button
                           size="sm"
+                          className="h-9 px-3 text-sm"
                           onClick={() => void act({ action: "score", side, delta: 1 })}
                           disabled={busy || liveMatch.status === "done"}
                         >
-                          <Plus className="size-4" />
+                          <Plus className="size-4" />1
                         </Button>
                         <Button
                           size="sm"
                           variant="outline"
+                          className="h-9 px-3 text-sm"
                           onClick={() => void act({ action: "score", side, delta: -1 })}
                           disabled={busy || liveMatch.status === "done"}
                         >
-                          <Minus className="size-4" />
+                          <Minus className="size-4" />1
                         </Button>
                       </div>
                     )}
@@ -543,6 +557,23 @@ export function TcClient({
             </div>
             {isHost && liveMatch.status !== "done" && (
               <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={isLiveRunning(live) ? "default" : "outline"}
+                  onClick={() =>
+                    void act({ action: isLiveRunning(live) ? "pause" : "resume" })
+                  }
+                  disabled={busy}
+                >
+                  {isLiveRunning(live) ? (
+                    <>
+                      <Pause className="mr-1 size-4" /> Tạm dừng
+                    </>
+                  ) : (
+                    <>
+                      <Play className="mr-1 size-4" /> Tiếp tục
+                    </>
+                  )}
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => void act({ action: "segment" })}
