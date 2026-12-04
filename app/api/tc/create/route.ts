@@ -58,6 +58,7 @@ export async function POST(req: Request) {
       name: p.name,
       gender: p.gender as "M" | "F",
       level: p.level,
+      token: tokenGen(),
       joinedAt: Date.now(),
     }));
 

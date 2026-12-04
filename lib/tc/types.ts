@@ -12,6 +12,8 @@ export interface TcPlayer {
   name: string;
   gender: TcGender;
   level: TcLevel;
+  /** Link riêng: chỉ người cầm token này mới bốc được cho chính mình. */
+  token?: string;
   joinedAt: number;
 }
 

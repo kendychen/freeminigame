@@ -2,18 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Check,
-  Clock,
-  Copy,
-  Dices,
-  Minus,
-  Plus,
-  RotateCcw,
-  Trophy,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, Check, Clock, Copy, Dices, Link2, Minus, Plus, RotateCcw, Trophy, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -134,15 +123,35 @@ export function TcClient({
     return map;
   }, [state.teams]);
 
-  const selfDraw = async (playerId: string) => {
-    const res = await act({ action: "self-draw", playerId });
-    if (!res) return;
-    const team = res.teams.find((t) => t.members.includes(playerId));
-    if (team) {
-      toast({
-        title: `Bạn vào ${team.name}`,
-        description: `Đội ${team.no} · chúc may mắn!`,
-      });
+  // Host: sinh token cho VĐV của giải cũ (chưa có link riêng).
+  useEffect(() => {
+    if (!isHost || state.status !== "lobby") return;
+    if ((state.players ?? []).every((p) => p.token)) return;
+    void act({ action: "ensure-tokens" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, state.status, state.players]);
+
+  const playerLink = (token?: string) =>
+    token && typeof window !== "undefined"
+      ? `${window.location.origin}/tc/${code}/p/${token}`
+      : "";
+
+  const allLinks = () =>
+    (state.players ?? [])
+      .filter((p) => p.token)
+      .map((p) => `${p.name}: ${playerLink(p.token)}`)
+      .join("\n");
+
+  const copyText = async (text: string, label: string) => {
+    if (!text) {
+      toast({ title: "Chưa có link", description: "Thử tải lại trang", variant: "destructive" });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: "Đã copy", description: label });
+    } catch {
+      toast({ title: "Không copy được", variant: "destructive" });
     }
   };
 
@@ -280,7 +289,7 @@ export function TcClient({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="font-semibold">
-                Ấn vào tên của bạn để bốc đội
+                Mỗi người bốc bằng link riêng do host gửi
               </span>
               <span className="text-muted-foreground">
                 {teamByPlayer.size}/{(state.players ?? []).length} VĐV đã có đội
@@ -292,23 +301,9 @@ export function TcClient({
                 return (
                   <div
                     key={p.id}
-                    role="button"
-                    tabIndex={team ? -1 : 0}
-                    aria-disabled={Boolean(team) || busy}
-                    onClick={() => {
-                      if (!team && !busy) void selfDraw(p.id);
-                    }}
-                    onKeyDown={(e) => {
-                      if ((e.key === "Enter" || e.key === " ") && !team && !busy) {
-                        e.preventDefault();
-                        void selfDraw(p.id);
-                      }
-                    }}
                     className={cn(
-                      "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-                      team
-                        ? "border-primary/40 bg-primary/5"
-                        : "cursor-pointer hover:bg-accent active:scale-[0.99]",
+                      "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm",
+                      team && "border-primary/40 bg-primary/5",
                     )}
                   >
                     <span className="min-w-0">
@@ -317,15 +312,16 @@ export function TcClient({
                         {p.gender === "M" ? "Nam" : "Nữ"} · trình {p.level}
                       </span>
                     </span>
-                    {team ? (
-                      <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
-                        {team.name}
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        Ấn để bốc
-                      </span>
-                    )}
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
+                        team
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-secondary text-muted-foreground",
+                      )}
+                    >
+                      {team ? team.name : "chưa bốc"}
+                    </span>
                   </div>
                 );
               })}
@@ -334,6 +330,52 @@ export function TcClient({
                   Chưa có ai. Share link cho mọi người vào tự thêm tên.
                 </p>
               )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {isHost && (state.players ?? []).length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Link2 className="size-5 text-primary" /> Link riêng từng VĐV
+            </CardTitle>
+            <CardDescription>
+              Gửi đúng link cho đúng người. Mở link chỉ bốc được cho chính họ —
+              không ấn được tên người khác.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyText(allLinks(), "Toàn bộ link")}
+            >
+              <Copy className="mr-1 size-4" /> Copy tất cả link
+            </Button>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {(state.players ?? []).map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs"
+                >
+                  <span className="min-w-0 truncate">
+                    {p.name}{" "}
+                    <span className="text-muted-foreground">
+                      ({p.gender === "M" ? "Nam" : "Nữ"} · {p.level})
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="shrink-0"
+                    onClick={() => void copyText(playerLink(p.token), p.name)}
+                  >
+                    <Copy className="mr-1 size-3" /> Link
+                  </Button>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>

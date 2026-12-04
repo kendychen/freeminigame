@@ -29,6 +29,7 @@ const FIELDS =
   "code, title, status, team_count, male_per_team, female_per_team, team_names, players, teams, draw, matches, live, created_at, updated_at, expires_at";
 
 const idGen = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 10);
+const tokenGen = customAlphabet("abcdefghjkmnpqrstuvwxyz23456789", 12);
 
 interface Body {
   action?: string;
@@ -37,6 +38,7 @@ interface Body {
   gender?: string;
   level?: string;
   playerId?: string;
+  playerToken?: string;
   matchId?: string;
   side?: "a" | "b";
   delta?: number;
@@ -151,9 +153,22 @@ export async function POST(
       break;
     }
 
+    case "ensure-tokens": {
+      // Host tạo link riêng cho những VĐV chưa có token (giải cũ).
+      if (status !== "lobby") break;
+      players = players.map((p) => (p.token ? p : { ...p, token: tokenGen() }));
+      break;
+    }
+
     case "self-draw": {
-      const player = players.find((p) => p.id === body.playerId);
-      if (!player) return bad("player_not_found", 404);
+      const playerToken = (body.playerToken ?? "").trim();
+      if (!playerToken) return bad("need_token", 403);
+      const player = players.find((p) => p.token === playerToken);
+      if (!player) return bad("invalid_token", 403);
+      // Token quyết định danh tính: không cho bốc hộ người khác.
+      if (body.playerId && body.playerId !== player.id) {
+        return bad("token_mismatch", 403);
+      }
       // Đã có đội rồi → trả nguyên trạng (bấm lại không đổi đội).
       if (teamOfPlayer(teams, player.id)) break;
       const byId = new Map(players.map((p) => [p.id, p]));
