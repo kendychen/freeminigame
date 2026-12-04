@@ -11,9 +11,9 @@ import {
 } from "@/components/ui/card";
 
 export const metadata = {
-  title: "Pickleball Team Challenge — thể lệ & bốc thăm",
+  title: "Pickleball Team Challenge — điều lệ chung",
   description:
-    "8 đội × 4 VĐV (2 Nam + 2 Nữ). Mỗi trận 3 nội dung × 10 phút, điểm cộng dồn, tie-break Nam Nữ 5 điểm.",
+    "Điều lệ chung: đội 4 VĐV (2 Nam + 2 Nữ), mỗi trận 3 nội dung × 10 phút, điểm cộng dồn, tie-break Nam Nữ 5 điểm. Bốc thăm chia đội online bằng link riêng.",
 };
 
 const RULES = [
@@ -21,38 +21,41 @@ const RULES = [
     icon: Users,
     title: "Đội hình",
     lines: [
-      "Mỗi Team 04 VĐV: 02 Nam + 02 Nữ.",
+      "Mỗi đội 04 VĐV: 02 Nam + 02 Nữ (host có thể đổi số người/đội khi tạo giải).",
+      "Chia trình A/B: mỗi đội đúng 1 Nam A + 1 Nam B + 1 Nữ A + 1 Nữ B.",
       "Mỗi trận 03 nội dung: Đôi Nam → Đôi Nữ → Đôi Nam Nữ.",
-      "Đôi Nam Nữ: Team tự chọn 01 Nam + 01 Nữ trong đội hình.",
+      "Đôi Nam Nữ: đội tự chọn 01 Nam + 01 Nữ trong đội hình.",
     ],
   },
   {
     icon: Clock,
-    title: "Thể thức",
+    title: "Thể thức thi đấu",
     lines: [
       "Mỗi nội dung 10 phút, tổng 30 phút/trận.",
-      "Điểm cộng dồn qua cả 3 nội dung — không reset.",
+      "Điểm cộng dồn qua cả 3 nội dung — không reset khi sang nội dung mới.",
       "Hết 30 phút: đánh hết rally đang diễn ra rồi chốt điểm.",
       "Bằng điểm sau 30 phút → tie-break Đôi Nam Nữ 5 điểm.",
     ],
   },
   {
     icon: Dices,
-    title: "Bốc thăm online",
+    title: "Bốc thăm chia đội (online)",
     lines: [
-      "VĐV vào link, tự nhập tên + giới tính.",
-      "Host bấm quay: mỗi lượt bốc 2 Nam + 2 Nữ vào một đội.",
-      "Tất cả cùng thấy kết quả realtime, không ai đọc trước được.",
+      "Host nhập sẵn danh sách VĐV kèm giới tính và trình A/B.",
+      "Host gửi mỗi VĐV một link riêng — mở link chỉ bốc được cho chính mình.",
+      "Bấm bốc: quay ngẫu nhiên ~5 giây rồi công bố đội.",
+      "Kết quả hiện realtime cho tất cả; đã vào đội thì không đổi được.",
+      "Host có nút bốc hộ những người chưa bấm.",
     ],
   },
   {
     icon: Trophy,
-    title: "Vòng bảng & loại",
+    title: "Vòng bảng & loại trực tiếp",
     lines: [
-      "8 đội chia 2 bảng, vòng tròn 1 lượt. Thắng 3 điểm, thua 0.",
-      "Nhất & Nhì mỗi bảng vào bán kết Series A.",
-      "Hạng 3 bảng A vs hạng 3 bảng B → tranh Series B.",
-      "Bằng điểm: đối đầu → hiệu số → tổng điểm.",
+      "Chia 2 bảng, đấu vòng tròn 1 lượt. Thắng 3 điểm, thua 0.",
+      "Nhất & Nhì mỗi bảng vào bán kết (Series A).",
+      "Hạng 3 bảng A gặp hạng 3 bảng B → tranh Series B.",
+      "Xếp hạng bằng điểm: đối đầu → hiệu số → tổng điểm ghi được.",
     ],
   },
 ];
@@ -86,7 +89,7 @@ export default function TcLandingPage() {
             Pickleball Team Challenge
           </h1>
           <p className="text-muted-foreground">
-            8 đội × 4 VĐV · 3 nội dung × 10 phút · bốc thăm chia đội online
+            Điều lệ chung · số đội tuỳ giải · mỗi trận 3 nội dung × 10 phút
           </p>
           <div className="flex flex-wrap gap-2 pt-2">
             <Link
@@ -119,8 +122,10 @@ export default function TcLandingPage() {
 
         <Card className="mt-4">
           <CardHeader>
-            <CardTitle className="text-base">Quy định thiếu VĐV</CardTitle>
-            <CardDescription>Như thể lệ CLB HappyPic</CardDescription>
+            <CardTitle className="text-base">Quy định khi đội thiếu VĐV</CardTitle>
+            <CardDescription>
+              Áp dụng khi một đội không đủ người — BTC công bố trước khi thi đấu
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-1 text-sm text-muted-foreground">
             <p>
@@ -137,6 +142,11 @@ export default function TcLandingPage() {
             </p>
           </CardContent>
         </Card>
+
+        <p className="mt-4 text-xs text-muted-foreground">
+          Điều lệ chung — BTC từng giải có thể điều chỉnh số đội, số người/đội và
+          thời lượng, miễn công bố trước khi bốc thăm.
+        </p>
       </main>
     </div>
   );
