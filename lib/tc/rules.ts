@@ -305,6 +305,32 @@ function emptyMatch(
 }
 
 /**
+ * Bốc bảng A/B cho MỘT đội.
+ *
+ * Giữ "túi" slot còn trống đúng bằng nửa danh sách (bảng A = ceil, bảng B =
+ * phần còn lại) rồi rút ngẫu nhiên 1 slot. Nhờ vậy mỗi lượt bốc là ngẫu nhiên
+ * thật nhưng bốc hết vẫn cân bằng 2 bảng, không phụ thuộc thứ tự bấm.
+ * Trả null khi đã hết slot (không nên xảy ra).
+ */
+export function pickGroupForDraw(
+  teams: TcTeam[],
+  teamCount: number,
+  seed: number,
+): "A" | "B" | null {
+  const total = Math.max(teamCount, teams.length);
+  if (total < 1) return null;
+  const sizeA = Math.ceil(total / 2);
+  const sizeB = total - sizeA;
+  const takenA = teams.filter((t) => t.group === "A").length;
+  const takenB = teams.filter((t) => t.group === "B").length;
+  const bag: Array<"A" | "B"> = [];
+  for (let i = takenA; i < sizeA; i++) bag.push("A");
+  for (let i = takenB; i < sizeB; i++) bag.push("B");
+  if (bag.length === 0) return null;
+  return bag[(seed >>> 0) % bag.length]!;
+}
+
+/**
  * Sinh lịch đấu từ danh sách đội đã chia:
  * - 2 bảng (nửa đầu = A, nửa sau = B) đá vòng tròn 1 lượt
  * - Bán kết: Nhất A – Nhì B, Nhất B – Nhì A
@@ -316,13 +342,29 @@ export function buildFixtures(teams: TcTeam[]): TcMatch[] {
   if (teams.length < 2) return [];
   const nos = teams.map((t) => t.no).sort((a, b) => a - b);
   const half = Math.ceil(nos.length / 2);
+  // Ưu tiên bảng do đại diện đội bốc. Chỉ dùng kết quả bốc khi TẤT CẢ đội đã
+  // có bảng — còn thiếu thì chia nửa danh sách để 2 bảng không lệch.
+  const allDrawn = teams.every((t) => t.group === "A" || t.group === "B");
+  const drawnA = teams
+    .filter((t) => t.group === "A")
+    .map((t) => t.no)
+    .sort((a, b) => a - b);
+  const drawnB = teams
+    .filter((t) => t.group === "B")
+    .map((t) => t.no)
+    .sort((a, b) => a - b);
   const groups: Array<{ key: "A" | "B"; teams: number[] }> =
-    nos.length >= 4
+    allDrawn && drawnA.length > 0 && drawnB.length > 0
       ? [
-          { key: "A", teams: nos.slice(0, half) },
-          { key: "B", teams: nos.slice(half) },
+          { key: "A", teams: drawnA },
+          { key: "B", teams: drawnB },
         ]
-      : [{ key: "A", teams: nos }];
+      : nos.length >= 4
+        ? [
+            { key: "A", teams: nos.slice(0, half) },
+            { key: "B", teams: nos.slice(half) },
+          ]
+        : [{ key: "A", teams: nos }];
 
   const matches: TcMatch[] = [];
   for (const g of groups) {

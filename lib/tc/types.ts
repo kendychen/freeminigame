@@ -23,6 +23,10 @@ export interface TcTeam {
   name: string;
   /** Player ids — luôn đúng malePerTeam M + femalePerTeam F */
   members: string[];
+  /** Bảng đấu sau khi bốc bảng (A/B). Chưa bốc thì undefined. */
+  group?: "A" | "B";
+  /** Link riêng cho đại diện đội bốc bảng. */
+  token?: string;
 }
 
 export type TcStage = "group" | "semi" | "third" | "final";

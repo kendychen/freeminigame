@@ -42,9 +42,27 @@ export function useTcEvent(
           table: "tc_events",
           filter: `code=eq.${code}`,
         },
-        (payload: { new: TcEventState }) => {
+        (payload: {
+          new: TcEventState & {
+            host_token?: string;
+            referee_token?: string;
+          };
+        }) => {
           if (!active) return;
-          setState((prev) => ({ ...payload.new, players: payload.new.players ?? prev.players }));
+          // Token (host / trọng tài / link riêng của VĐV-đội) không bao giờ đưa
+          // vào state của người xem công khai — realtime gửi nguyên dòng DB.
+          const { host_token, referee_token, ...row } = payload.new;
+          void host_token;
+          void referee_token;
+          setState((prev) => ({
+            ...row,
+            players: (row.players ?? prev.players).map((p) =>
+              hostToken ? p : { ...p, token: undefined },
+            ),
+            teams: (row.teams ?? prev.teams).map((t) =>
+              hostToken ? t : { ...t, token: undefined },
+            ),
+          }));
         },
       )
       .subscribe((status: string) => {

@@ -42,9 +42,12 @@ export async function GET(
   const players = (rest.players ?? []).map((p) =>
     isHost ? p : { ...p, token: undefined },
   );
+  const teams = ((rest.teams ?? []) as Array<Record<string, unknown>>).map((t) =>
+    isHost ? t : { ...t, token: undefined },
+  );
 
   return NextResponse.json(
-    { ...rest, players, isHost, referee_token: isHost ? referee_token : undefined },
+    { ...rest, players, teams, isHost, referee_token: isHost ? referee_token : undefined },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -13,6 +13,7 @@ import {
   isDrawComplete,
   isValidGender,
   isValidLevel,
+  pickGroupForDraw,
   progressBracket,
   teamOfPlayer,
 } from "@/lib/tc/rules";
@@ -41,6 +42,8 @@ interface Body {
   level?: string;
   playerId?: string;
   playerToken?: string;
+  teamToken?: string;
+  teamNo?: number;
   refereeToken?: string;
   matchId?: string;
   side?: "a" | "b";
@@ -114,7 +117,7 @@ export async function POST(
   const action = (body.action ?? "").trim();
   // VĐV tự bấm (join/self-draw) — không cần token. Trọng tài chỉ được các thao
   // tác điều hành trận. Việc quản lý giải (reset, bốc nốt, xoá người) chỉ host.
-  const PUBLIC_ACTIONS = new Set(["join", "self-draw", "draw"]);
+  const PUBLIC_ACTIONS = new Set(["join", "self-draw", "team-draw", "draw"]);
   const REFEREE_ACTIONS = new Set([
     "start",
     "score",
@@ -149,6 +152,20 @@ export async function POST(
     : null;
   if (targetId && !targetMatch) return bad("match_not_found", 404);
   let mLive: TcMatchLive | null = targetMatch?.live ?? null;
+
+  /**
+   * Sinh lịch đấu sau khi TẤT CẢ đội đã bốc xong bảng.
+   * Không đụng vào lịch đã có kết quả (giải đang đấu dở của bản cũ) để không
+   * xoá tỷ số đã ghi.
+   */
+  const buildFixturesIfClean = () => {
+    const alreadyScored = matches.some(
+      (m) => m.status !== "pending" || m.scoreA > 0 || m.scoreB > 0,
+    );
+    if (matches.length > 0 && alreadyScored) return;
+    matches = buildFixtures(teams);
+    if (status !== "live" && status !== "done") status = "drawn";
+  };
 
   switch (action) {
     case "join": {
@@ -242,7 +259,6 @@ export async function POST(
       teams = res.teams;
       const complete = isDrawComplete(teams, row.team_count, players);
       if (complete) {
-        matches = buildFixtures(teams);
         status = "drawn";
       }
       draw = { at: nowIso(), seed, lastTeam: res.teamNo, done: complete };
@@ -256,7 +272,6 @@ export async function POST(
       teams = res.teams;
       const complete = isDrawComplete(teams, row.team_count, players);
       if (complete) {
-        matches = buildFixtures(teams);
         status = "drawn";
       }
       draw = { at: nowIso(), seed, lastTeam: null, done: complete };
@@ -271,10 +286,59 @@ export async function POST(
       teams = res.teams;
       const complete = isDrawComplete(teams, row.team_count, players);
       if (complete) {
-        matches = buildFixtures(teams);
         status = "drawn";
       }
       draw = { at: nowIso(), seed, lastTeam: null, done: complete };
+      break;
+    }
+
+    case "team-draw":
+    case "team-draw-one": {
+      // team-draw: đại diện đội tự bốc bằng link riêng của đội.
+      // team-draw-one: host bốc hộ đúng 1 đội (không cần link của đội đó).
+      let team: TcTeam | undefined;
+      if (action === "team-draw") {
+        const tok = (body.teamToken ?? "").trim();
+        if (!tok) return bad("need_team_token", 403);
+        team = teams.find((x) => x.token === tok);
+        if (!team) return bad("invalid_team_token", 403);
+      } else {
+        const no = Math.trunc(Number(body.teamNo ?? 0));
+        team = teams.find((x) => x.no === no);
+        if (!team) return bad("team_not_found", 404);
+      }
+      if (team.group) break; // đã bốc rồi → giữ nguyên, không đổi được
+      const teamNo = team.no;
+      const pick = pickGroupForDraw(teams, row.team_count, randomSeed());
+      if (!pick) return bad("no_group_slot", 409);
+      teams = teams.map((x) => (x.no === teamNo ? { ...x, group: pick } : x));
+      // CHỈ sinh lịch đấu khi tất cả các đội đã bốc xong bảng.
+      if (teams.every((x) => x.group)) buildFixturesIfClean();
+      break;
+    }
+
+    case "team-draw-all": {
+      // Host bốc hộ tất cả đội còn lại, thứ tự ngẫu nhiên.
+      for (let guard = 0; guard <= teams.length; guard++) {
+        const missing = teams.filter((x) => !x.group);
+        if (missing.length === 0) break;
+        const target = missing[randomSeed() % missing.length]!;
+        const pick = pickGroupForDraw(teams, row.team_count, randomSeed());
+        if (!pick) break;
+        teams = teams.map((x) => (x.no === target.no ? { ...x, group: pick } : x));
+      }
+      if (teams.length > 0 && teams.every((x) => x.group)) buildFixturesIfClean();
+      break;
+    }
+
+    case "reset-groups": {
+      // Huỷ kết quả bốc bảng để bốc lại. Phải chưa có trận nào bắt đầu.
+      if (matches.some((m) => m.status !== "pending")) {
+        return bad("match_started", 409);
+      }
+      teams = teams.map((x) => (x.group ? { ...x, group: undefined } : x));
+      matches = [];
+      if (status !== "lobby") status = "drawn";
       break;
     }
 
@@ -479,6 +543,9 @@ export async function POST(
       return bad("unknown_action");
   }
 
+  // Mỗi đội luôn có token riêng để gửi link bốc bảng.
+  teams = teams.map((t) => (t.token ? t : { ...t, token: tokenGen() }));
+
   if (targetId && mLive) {
     const snapshot = mLive;
     matches = matches.map((m) =>
@@ -511,8 +578,11 @@ export async function POST(
   const safePlayers = hostVerified
     ? players
     : players.map((p) => ({ ...p, token: undefined }));
+  const safeTeams = hostVerified
+    ? teams
+    : teams.map((t) => ({ ...t, token: undefined }));
   return NextResponse.json(
-    { ...rest, ...patch, players: safePlayers, isHost: hostVerified },
+    { ...rest, ...patch, players: safePlayers, teams: safeTeams, isHost: hostVerified },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

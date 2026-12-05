@@ -15,6 +15,7 @@ import {
   isTimeUp,
   levelQuota,
   openSlotsOf,
+  pickGroupForDraw,
   progressBracket,
   remainingMs,
   roundRobinRounds,
@@ -147,6 +148,49 @@ describe("roundRobinRounds", () => {
   });
 });
 
+describe("pickGroupForDraw (bốc bảng A/B)", () => {
+  // Mô phỏng bốc lần lượt: mỗi đội 1 lượt như mỗi đội bấm link riêng.
+  const drawAll = (teamCount: number, seeds: number[]): TcTeam[] => {
+    let teams: TcTeam[] = Array.from({ length: teamCount }, (_, i) => ({
+      no: i + 1,
+      name: `Đội ${i + 1}`,
+      members: [],
+    }));
+    seeds.forEach((seed, i) => {
+      const pick = pickGroupForDraw(teams, teamCount, seed);
+      if (!pick) return;
+      const no = i + 1;
+      teams = teams.map((t) => (t.no === no ? { ...t, group: pick } : t));
+    });
+    return teams;
+  };
+
+  it("8 đội bốc hết → 4 bảng A + 4 bảng B", () => {
+    const teams = drawAll(8, [1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(teams.filter((t) => t.group === "A")).toHaveLength(4);
+    expect(teams.filter((t) => t.group === "B")).toHaveLength(4);
+  });
+
+  it("7 đội → bảng A 4 đội, bảng B 3 đội", () => {
+    const teams = drawAll(7, [3, 9, 4, 1, 7, 2, 6]);
+    expect(teams.filter((t) => t.group === "A")).toHaveLength(4);
+    expect(teams.filter((t) => t.group === "B")).toHaveLength(3);
+  });
+
+  it("lượt đầu tiên có thể ra A hoặc B (ngẫu nhiên thật)", () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 16; seed++) {
+      seen.add(pickGroupForDraw([], 8, seed)!);
+    }
+    expect([...seen].sort()).toEqual(["A", "B"]);
+  });
+
+  it("hết slot thì trả null", () => {
+    const full = drawAll(4, [1, 2, 3, 4]);
+    expect(pickGroupForDraw(full, 4, 9)).toBeNull();
+  });
+});
+
 const eightTeams: TcTeam[] = Array.from({ length: 8 }, (_, i) => ({
   no: i + 1,
   name: `Đội ${i + 1}`,
@@ -165,6 +209,38 @@ describe("buildFixtures", () => {
   it("id không trùng", () => {
     const ids = buildFixtures(eightTeams).map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("dùng đúng bảng đã bốc, không chia theo nửa danh sách", () => {
+    const drawn: TcTeam[] = eightTeams.map((t) => ({
+      ...t,
+      group: t.no % 2 === 1 ? "A" : "B",
+    }));
+    const matches = buildFixtures(drawn);
+    const groupNos = (g: "A" | "B") =>
+      [
+        ...new Set(
+          matches
+            .filter((m) => m.stage === "group" && m.group === g)
+            .flatMap((m) => [m.teamA, m.teamB]),
+        ),
+      ].sort((a, b) => a - b);
+    expect(groupNos("A")).toEqual([1, 3, 5, 7]);
+    expect(groupNos("B")).toEqual([2, 4, 6, 8]);
+    expect(matches.filter((m) => m.stage === "group" && m.group === "A")).toHaveLength(6);
+  });
+
+  it("mới bốc một phần thì chia nửa danh sách cho khỏi lệch bảng", () => {
+    const partial: TcTeam[] = eightTeams.map((t) =>
+      t.no <= 2 ? { ...t, group: "A" as const } : t,
+    );
+    const matches = buildFixtures(partial);
+    const nosA = new Set(
+      matches
+        .filter((m) => m.stage === "group" && m.group === "A")
+        .flatMap((m) => [m.teamA, m.teamB]),
+    );
+    expect(nosA.size).toBe(4);
   });
 });
 

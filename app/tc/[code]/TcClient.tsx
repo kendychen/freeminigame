@@ -192,6 +192,12 @@ export function TcClient({
   const teamName = (no: number) =>
     state.teams.find((t) => t.no === no)?.name ?? `Team ${no}`;
 
+  // Bốc bảng: mỗi đội 1 link riêng, chỉ sinh lịch đấu khi tất cả đã bốc.
+  const drawnCount = state.teams.filter((t) => t.group).length;
+  const groupCount = (g: "A" | "B") =>
+    state.teams.filter((t) => t.group === g).length;
+  const anyMatchStarted = state.matches.some((m) => m.status !== "pending");
+
   const teamByPlayer = useMemo(() => {
     const map = new Map<string, TcTeam>();
     for (const t of state.teams) for (const id of t.members) map.set(id, t);
@@ -625,25 +631,188 @@ export function TcClient({
               {state.female_per_team} Nữ.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {state.teams.map((t) => (
-              <div key={t.no} className="rounded-lg border p-3">
-                <div className="flex items-center gap-2 font-semibold">
-                  <span className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs">
-                    {t.no}
+          <CardContent className="space-y-2">
+            <div className="rounded-lg border bg-secondary/30 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm">
+                  <span className="font-semibold">Bốc bảng A/B: </span>
+                  {drawnCount}/{state.teams.length} đội đã bốc
+                  <span className="ml-2 text-muted-foreground">
+                    Bảng A {groupCount("A")} · Bảng B {groupCount("B")}
                   </span>
-                  {t.name}
                 </div>
-                <ul className="mt-2 space-y-0.5 text-sm text-muted-foreground">
-                  {t.members.map((id) => (
-                    <li key={id}>· {nameOf.get(id) ?? "?"}</li>
-                  ))}
-                </ul>
+                {isHost && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => void act({ action: "team-draw-all" })}
+                      disabled={busy || drawnCount >= state.teams.length}
+                    >
+                      <Dices className="mr-1 size-3" /> Bốc hộ nốt{" "}
+                      {state.teams.length - drawnCount} đội
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        void copyText(
+                          state.teams
+                            .filter((t) => t.token)
+                            .map(
+                              (t) =>
+                                `${t.name}: ${window.location.origin}/tc/${code}/t/${t.token}`,
+                            )
+                            .join("\n"),
+                          "Toàn bộ link bốc bảng",
+                        )
+                      }
+                    >
+                      <Copy className="mr-1 size-3" /> Copy link bốc bảng
+                    </Button>
+                    {drawnCount > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void act({ action: "reset-groups" })}
+                        disabled={busy || anyMatchStarted}
+                      >
+                        <RotateCcw className="mr-1 size-3" /> Bốc lại bảng
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
-            ))}
+              <p className="mt-1 text-xs text-muted-foreground">
+                Mỗi đội có 1 link riêng — đại diện đội mở link, bấm 1 lần là bốc
+                được vào Bảng A hoặc B. Host cũng bốc hộ được. Bốc xong{" "}
+                <strong>tất cả</strong> đội mới sinh lịch đấu.
+              </p>
+              {drawnCount > 0 && drawnCount < state.teams.length && (
+                <p className="mt-1 text-xs font-medium text-amber-600">
+                  Còn {state.teams.length - drawnCount} đội chưa bốc — lịch đấu
+                  chưa được sinh.
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {state.teams.map((t) => (
+                <div
+                  key={t.no}
+                  className={cn(
+                    "rounded-lg border p-3",
+                    t.group && "border-primary/40 bg-primary/5",
+                  )}
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs">
+                      {t.no}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                    <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[11px]">
+                      {t.group ? `Bảng ${t.group}` : "chưa bảng"}
+                    </span>
+                  </div>
+                  <ul className="mt-2 space-y-0.5 text-sm text-muted-foreground">
+                    {t.members.map((id) => (
+                      <li key={id}>· {nameOf.get(id) ?? "?"}</li>
+                    ))}
+                  </ul>
+                  {(isHost || !t.group) && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {isHost && t.token && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            void copyText(
+                              `${window.location.origin}/tc/${code}/t/${t.token}`,
+                              `Link bốc bảng · ${t.name}`,
+                            )
+                          }
+                        >
+                          <Copy className="mr-1 size-3" /> Link bốc bảng
+                        </Button>
+                      )}
+                      {isHost && !t.group && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            void act({ action: "team-draw-one", teamNo: t.no })
+                          }
+                          disabled={busy}
+                        >
+                          <Dices className="mr-1 size-3" /> Bốc hộ
+                        </Button>
+                      )}
+                      {!isHost && !t.group && (
+                        <span className="text-[11px] text-muted-foreground">
+                          chờ đại diện đội bốc
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
+
+      {tab === "matches" &&
+        state.matches.length === 0 &&
+        state.teams.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Dices className="size-5 text-primary" /> Chưa có lịch đấu
+              </CardTitle>
+              <CardDescription>
+                Lịch đấu chỉ được sinh sau khi <strong>tất cả</strong> đội bốc
+                xong bảng A/B ({drawnCount}/{state.teams.length} đội đã bốc).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                {(["A", "B"] as const).map((g) => (
+                  <div key={g} className="rounded-lg border p-3">
+                    <div className="text-sm font-semibold">Bảng {g}</div>
+                    <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                      {state.teams
+                        .filter((t) => t.group === g)
+                        .sort((a, b) => a.no - b.no)
+                        .map((t) => (
+                          <li key={t.no}>· {t.name}</li>
+                        ))}
+                      {groupCount(g) === 0 && <li>chưa có đội</li>}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              {isHost && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void act({ action: "team-draw-all" })}
+                    disabled={busy || drawnCount >= state.teams.length}
+                  >
+                    <Dices className="mr-1 size-3" /> Bốc hộ nốt{" "}
+                    {state.teams.length - drawnCount} đội
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTab("teams")}
+                  >
+                    <Users className="mr-1 size-3" /> Gửi link bốc bảng
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
       {tab === "matches" && state.matches.length > 0 && (
         <Card>

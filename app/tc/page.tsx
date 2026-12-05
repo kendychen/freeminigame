@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trophy, Users, Clock, Dices, ArrowLeft } from "lucide-react";
+import { Trophy, Users, Clock, Dices, Shuffle, ArrowLeft } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AuthNavLink } from "@/components/nav/AuthNavLink";
 import {
@@ -46,6 +46,17 @@ const RULES = [
       "Bấm bốc: quay ngẫu nhiên ~5 giây rồi công bố đội.",
       "Kết quả hiện realtime cho tất cả; đã vào đội thì không đổi được.",
       "Host có nút bốc hộ những người chưa bấm.",
+    ],
+  },
+  {
+    icon: Shuffle,
+    title: "Bốc bảng A/B (link riêng từng đội)",
+    lines: [
+      "Chia đội xong, mỗi đội có 1 link riêng gửi cho đại diện đội.",
+      "Đại diện mở link, bấm 1 lần → đội vào Bảng A hoặc Bảng B; đã bốc thì không đổi.",
+      "Host theo dõi tiến độ và bốc hộ được cho từng đội hoặc tất cả đội còn lại.",
+      "Bốc xong TẤT CẢ đội, hệ thống mới sinh lịch vòng bảng + nhánh loại trực tiếp.",
+      "Bảng luôn chia đều (nửa A, nửa B) nhưng thứ tự vào bảng là ngẫu nhiên.",
     ],
   },
   {
