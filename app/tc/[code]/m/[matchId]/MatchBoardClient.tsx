@@ -54,6 +54,9 @@ export function MatchBoardClient({
   const [manualA, setManualA] = useState("");
   const [manualB, setManualB] = useState("");
   const [isFs, setIsFs] = useState(false);
+  // iPhone/Safari không cho requestFullscreen() → dùng overlay CSS thay thế.
+  const [pseudoFs, setPseudoFs] = useState(false);
+  const fsActive = isFs || pseudoFs;
 
   useEffect(() => {
     const onChange = () => setIsFs(Boolean(document.fullscreenElement));
@@ -62,12 +65,38 @@ export function MatchBoardClient({
   }, []);
 
   const toggleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch {
-      // Trình duyệt không cho phép → bỏ qua.
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        /* ignore */
+      }
+      setPseudoFs(false);
+      return;
     }
+    if (pseudoFs) {
+      setPseudoFs(false);
+      return;
+    }
+
+    if (request) {
+      try {
+        await request();
+        return; // trình duyệt đã vào fullscreen thật
+      } catch {
+        /* rơi xuống chế độ dự phòng */
+      }
+    }
+    setPseudoFs(true);
+    toast({
+      title: "Toàn màn hình (chế độ dự phòng)",
+      description: "Trình duyệt này không cho phép fullscreen thật — đã phóng to bảng điểm.",
+    });
   };
 
   useEffect(() => {
@@ -144,10 +173,16 @@ export function MatchBoardClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div
+      className={
+        fsActive
+          ? "fixed inset-0 z-50 space-y-4 overflow-auto bg-background p-4"
+          : "space-y-4"
+      }
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
-          {!isFs && (
+          {!fsActive && (
             <Link
               href={hostToken ? `/tc/${code}?host=${hostToken}` : `/tc/${code}`}
               className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
@@ -160,7 +195,7 @@ export function MatchBoardClient({
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void toggleFullscreen()}>
-          {isFs ? "Thoát toàn màn hình" : "⛶ Toàn màn hình"}
+          {fsActive ? "Thoát toàn màn hình" : "⛶ Toàn màn hình"}
         </Button>
       </div>
 
@@ -208,7 +243,7 @@ export function MatchBoardClient({
                   </div>
                   <div
                     className={
-                      isFs
+                      fsActive
                         ? "text-7xl font-black tabular-nums leading-none"
                         : "text-5xl font-black tabular-nums"
                     }
