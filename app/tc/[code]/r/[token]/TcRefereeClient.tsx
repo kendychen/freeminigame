@@ -61,19 +61,19 @@ export function TcRefereeClient({
               href={`/tc/${code}/m/${m.id}?k=${refereeToken}`}
               className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent"
             >
-              <span>
+              <span className="flex items-center gap-2">
                 {m.group ? `Bảng ${m.group} · ` : ""}
-                {teamName(m.teamA)}{" "}
-                <span className="font-mono">
-                  {m.scoreA}–{m.scoreB}
-                </span>{" "}
+                {teamName(m.teamA)}
+                <span className="rounded-md bg-secondary px-2 py-0.5 font-mono text-sm font-bold tabular-nums">
+                  {m.scoreA} – {m.scoreB}
+                </span>
                 {teamName(m.teamB)}
               </span>
-              <span className="text-xs uppercase text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {m.status === "live"
-                  ? "đang đá →"
+                  ? "đang live →"
                   : m.status === "done"
-                    ? "xong"
+                    ? "kết thúc"
                     : "mở →"}
               </span>
             </Link>

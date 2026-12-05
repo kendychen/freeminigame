@@ -643,8 +643,17 @@ export function TcClient({
                         <span className={m.winner === m.teamA ? "font-bold" : ""}>
                           {m.teamA === 0 ? "Chờ kết quả" : teamName(m.teamA)}
                         </span>
-                        <span className="font-mono">
-                          {m.scoreA}–{m.scoreB}
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 font-mono text-base font-bold tabular-nums",
+                            m.status === "live"
+                              ? "bg-primary/15 text-primary"
+                              : m.status === "done"
+                                ? "bg-secondary"
+                                : "bg-secondary text-muted-foreground",
+                          )}
+                        >
+                          {m.scoreA} – {m.scoreB}
                         </span>
                         <span className={m.winner === m.teamB ? "font-bold" : ""}>
                           {m.teamB === 0 ? "Chờ kết quả" : teamName(m.teamB)}
@@ -665,8 +674,12 @@ export function TcClient({
                             )}
                           </span>
                         )}
-                        <span className="text-xs uppercase text-muted-foreground">
-                          {m.status === "live" ? "đang đá" : m.status}
+                        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {m.status === "live"
+                            ? "đang live"
+                            : m.status === "done"
+                              ? "kết thúc"
+                              : "chờ đấu"}
                         </span>
                         {m.teamA > 0 && m.teamB > 0 && (
                           <Link
