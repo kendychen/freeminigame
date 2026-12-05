@@ -70,6 +70,7 @@ export function TcClient({
   const [scoreEditId, setScoreEditId] = useState<string | null>(null);
   const [scoreA, setScoreA] = useState("");
   const [scoreB, setScoreB] = useState("");
+  const [groupTab, setGroupTab] = useState<"A" | "B" | "ko">("A");
   const [segA, setSegA] = useState<string[]>(["", "", ""]);
   const [segB, setSegB] = useState<string[]>(["", "", ""]);
 
@@ -655,6 +656,29 @@ export function TcClient({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            <div className="flex gap-1">
+              {(
+                [
+                  ["A", "Bảng A"],
+                  ["B", "Bảng B"],
+                  ["ko", "Loại trực tiếp"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setGroupTab(key)}
+                  className={cn(
+                    "min-h-9 rounded-full px-3 text-xs font-semibold transition-colors",
+                    groupTab === key
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {(
               [
                 ["group", "Vòng bảng"],
@@ -663,7 +687,11 @@ export function TcClient({
                 ["final", "Chung kết"],
               ] as const
             ).map(([stage, label]) => {
-              const list = state.matches.filter((m) => m.stage === stage);
+              const list = state.matches.filter((m) =>
+                stage === "group"
+                  ? groupTab !== "ko" && m.group === groupTab
+                  : groupTab === "ko" && m.stage === stage,
+              );
               if (list.length === 0) return null;
               return (
                 <div key={stage} className="space-y-1">

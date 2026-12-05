@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Clock, Minus, Pause, Play, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Card,
   CardContent,
@@ -50,6 +51,24 @@ export function MatchBoardClient({
   const { state, setState } = useTcEvent(code, initial, hostTokenFromUrl);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [manualA, setManualA] = useState("");
+  const [manualB, setManualB] = useState("");
+  const [isFs, setIsFs] = useState(false);
+
+  useEffect(() => {
+    const onChange = () => setIsFs(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      // Trình duyệt không cho phép → bỏ qua.
+    }
+  };
 
   useEffect(() => {
     if (hostTokenFromUrl) return;
@@ -91,6 +110,17 @@ export function MatchBoardClient({
     }
   };
 
+  const saveManual = async () => {
+    const a = Number(manualA);
+    const b = Number(manualB);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+    const ok = await act({ action: "set-score", scoreA: a, scoreB: b });
+    if (ok) {
+      setManualA("");
+      setManualB("");
+    }
+  };
+
   const match = state.matches.find((m) => m.id === matchId) ?? null;
   const live = match?.live ?? null;
   const segIdx = Math.min(2, live?.segIdx ?? 0);
@@ -115,16 +145,23 @@ export function MatchBoardClient({
 
   return (
     <div className="space-y-4">
-      <div>
-        <Link
-          href={hostToken ? `/tc/${code}?host=${hostToken}` : `/tc/${code}`}
-          className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="mr-1 size-3" /> Trang giải
-        </Link>
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          {state.title} · {match.id}
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          {!isFs && (
+            <Link
+              href={hostToken ? `/tc/${code}?host=${hostToken}` : `/tc/${code}`}
+              className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="mr-1 size-3" /> Trang giải
+            </Link>
+          )}
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {state.title} · {match.id}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void toggleFullscreen()}>
+          {isFs ? "Thoát toàn màn hình" : "⛶ Toàn màn hình"}
+        </Button>
       </div>
 
       <Card className="border-primary/50">
@@ -169,7 +206,15 @@ export function MatchBoardClient({
                   <div className="text-xs uppercase text-muted-foreground">
                     {teamName(side === "a" ? match.teamA : match.teamB)}
                   </div>
-                  <div className="text-5xl font-black tabular-nums">{score}</div>
+                  <div
+                    className={
+                      isFs
+                        ? "text-7xl font-black tabular-nums leading-none"
+                        : "text-5xl font-black tabular-nums"
+                    }
+                  >
+                    {score}
+                  </div>
                   {canControl && (
                     <div className="mt-2 flex justify-center gap-1">
                       <Button
@@ -206,6 +251,31 @@ export function MatchBoardClient({
               </span>
             )}
           </div>
+          {canControl && (
+            <div className="flex flex-wrap items-end gap-2 rounded-md border p-2">
+              <span className="text-xs font-semibold">Nhập tay</span>
+              <Input
+                className="h-9 w-16 text-center"
+                inputMode="numeric"
+                value={manualA}
+                onChange={(e) => setManualA(e.target.value)}
+                placeholder={String(match.scoreA)}
+                aria-label="Điểm nhập tay đội trái"
+              />
+              <span className="text-sm text-muted-foreground">–</span>
+              <Input
+                className="h-9 w-16 text-center"
+                inputMode="numeric"
+                value={manualB}
+                onChange={(e) => setManualB(e.target.value)}
+                placeholder={String(match.scoreB)}
+                aria-label="Điểm nhập tay đội phải"
+              />
+              <Button size="sm" onClick={() => void saveManual()} disabled={busy}>
+                Lưu điểm
+              </Button>
+            </div>
+          )}
           {canControl && match.status !== "done" && (
             <div className="flex flex-wrap gap-2">
               {!live && (

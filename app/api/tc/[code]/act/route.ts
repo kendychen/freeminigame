@@ -118,6 +118,7 @@ export async function POST(
   const REFEREE_ACTIONS = new Set([
     "start",
     "score",
+    "set-score",
     "pause",
     "resume",
     "segment",
