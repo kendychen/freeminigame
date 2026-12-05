@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Clock, Copy, Dices, Link2, Minus, Pause, Play, Plus, RotateCcw, Trophy, Users } from "lucide-react";
+import { ArrowLeft, Check, Clock, Copy, Dices, Link2, Minus, Pause, Pencil, Play, Plus, RotateCcw, Trophy, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -65,6 +65,8 @@ export function TcClient({
   const [joinLevel, setJoinLevel] = useState<"A" | "B">("B");
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
 
   useEffect(() => {
     if (hostTokenFromUrl) {
@@ -116,6 +118,19 @@ export function TcClient({
   const runningMatches = state.matches.filter(
     (m) => m.live && m.status !== "done",
   ).length;
+
+  const saveName = async () => {
+    if (!editId) return;
+    const ok = await act({
+      action: "rename-player",
+      playerId: editId,
+      name: editName,
+    });
+    if (ok) {
+      setEditId(null);
+      setEditName("");
+    }
+  };
 
   const quotaM = levelQuota(state.male_per_team);
   const quotaF = levelQuota(state.female_per_team);
@@ -376,10 +391,10 @@ export function TcClient({
               </Button>
             </form>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-semibold">
-                Mỗi người bốc bằng link riêng do host gửi
-              </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-semibold">
+          Mỗi người bốc bằng link riêng do host gửi
+        </span>
               <span className="text-muted-foreground">
                 {teamByPlayer.size}/{(state.players ?? []).length} VĐV đã có đội
               </span>
@@ -391,26 +406,76 @@ export function TcClient({
                   <div
                     key={p.id}
                     className={cn(
-                      "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm",
+                      "rounded-lg border px-3 py-2 text-sm",
                       team && "border-primary/40 bg-primary/5",
                     )}
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{p.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {p.gender === "M" ? "Nam" : "Nữ"} · trình {p.level}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
-                        team
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-secondary text-muted-foreground",
-                      )}
-                    >
-                      {team ? team.name : "chưa bốc"}
-                    </span>
+                    {editId === p.id ? (
+                      <div className="space-y-1">
+                        <Input
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          maxLength={40}
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void saveName();
+                            if (e.key === "Escape") setEditId(null);
+                          }}
+                        />
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            onClick={() => void saveName()}
+                            disabled={busy || !editName.trim()}
+                          >
+                            <Check className="size-3" /> Lưu
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditId(null)}
+                          >
+                            Huỷ
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">
+                            {p.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {p.gender === "M" ? "Nam" : "Nữ"} · trình {p.level}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-xs font-semibold",
+                              team
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-secondary text-muted-foreground",
+                            )}
+                          >
+                            {team ? team.name : "chưa bốc"}
+                          </span>
+                          {isHost && (
+                            <button
+                              type="button"
+                              aria-label={`Sửa tên ${p.name}`}
+                              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                              onClick={() => {
+                                setEditId(p.id);
+                                setEditName(p.name);
+                              }}
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -171,6 +171,38 @@ export async function POST(
       break;
     }
 
+    case "rename-player": {
+      // Host sửa tên khi ghi nhầm. Đổi giới tính/trình chỉ khi chưa vào đội.
+      const p = players.find((x) => x.id === body.playerId);
+      if (!p) return bad("player_not_found", 404);
+      const name = (body.name ?? "").trim().slice(0, 40);
+      if (!name) return bad("invalid_name");
+      if (
+        players.some(
+          (x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        return bad("duplicate_name", 409);
+      }
+      const level = (body.level ?? "").toUpperCase();
+      const gender = (body.gender ?? "").toUpperCase();
+      const assigned = teams.some((t) => t.members.includes(p.id));
+      if ((level || gender) && assigned) return bad("assigned_locked", 409);
+      if (level && !isValidLevel(level)) return bad("invalid_level");
+      if (gender && !isValidGender(gender)) return bad("invalid_gender");
+      players = players.map((x) =>
+        x.id === p.id
+          ? {
+              ...x,
+              name,
+              level: level ? (level as "A" | "B") : x.level,
+              gender: gender ? (gender as "M" | "F") : x.gender,
+            }
+          : x,
+      );
+      break;
+    }
+
     case "reset": {
       teams = [];
       matches = [];
