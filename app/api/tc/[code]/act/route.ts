@@ -47,6 +47,7 @@ interface Body {
   delta?: number;
   scoreA?: number;
   scoreB?: number;
+  segments?: Array<{ a?: number; b?: number }>;
 }
 
 interface Row {
@@ -330,12 +331,45 @@ export async function POST(
     }
 
     case "set-score": {
-      // Nhập tay tỷ số cuối trận (khi tính điểm bằng app ngoài).
+      // Nhập tay tỷ số (khi tính điểm bằng app ngoài). Gửi kèm `segments` để
+      // ghi tỷ số từng đôi; tổng trận sẽ = tổng 3 đôi.
       if (!targetMatch) return bad("match_not_found", 404);
-      const a = Math.trunc(Number(body.scoreA));
-      const b = Math.trunc(Number(body.scoreB));
-      if (!Number.isFinite(a) || !Number.isFinite(b)) return bad("invalid_score");
-      if (a < 0 || b < 0 || a > 200 || b > 200) return bad("invalid_score");
+
+      const rawSegs = Array.isArray(body.segments) ? body.segments : null;
+      let a: number;
+      let b: number;
+      let segments: { a: number; b: number }[] | null = null;
+
+      if (rawSegs && rawSegs.length > 0) {
+        const parsed = rawSegs.slice(0, 3).map((s) => ({
+          a: Math.trunc(Number(s?.a ?? 0)),
+          b: Math.trunc(Number(s?.b ?? 0)),
+        }));
+        const invalid = parsed.some(
+          (s) =>
+            !Number.isFinite(s.a) ||
+            !Number.isFinite(s.b) ||
+            s.a < 0 ||
+            s.b < 0 ||
+            s.a > 200 ||
+            s.b > 200,
+        );
+        if (invalid) return bad("invalid_score");
+        let ca = 0;
+        let cb = 0;
+        segments = parsed.map((s) => {
+          ca += s.a;
+          cb += s.b;
+          return { a: ca, b: cb };
+        });
+        a = ca;
+        b = cb;
+      } else {
+        a = Math.trunc(Number(body.scoreA));
+        b = Math.trunc(Number(body.scoreB));
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return bad("invalid_score");
+        if (a < 0 || b < 0 || a > 200 || b > 200) return bad("invalid_score");
+      }
 
       const next = finishMatch(
         { ...targetMatch, scoreA: a, scoreB: b },
@@ -345,6 +379,7 @@ export async function POST(
         m.id === targetMatch.id
           ? {
               ...next,
+              segments: segments ?? m.segments,
               // Hoà thì chưa chốt thắng, để trọng tài nhập tiếp/tie-break.
               status: next.winner === null ? "live" : "done",
               note: m.note ?? "Nhập tay",

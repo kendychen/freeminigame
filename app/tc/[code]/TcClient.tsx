@@ -70,6 +70,8 @@ export function TcClient({
   const [scoreEditId, setScoreEditId] = useState<string | null>(null);
   const [scoreA, setScoreA] = useState("");
   const [scoreB, setScoreB] = useState("");
+  const [segA, setSegA] = useState<string[]>(["", "", ""]);
+  const [segB, setSegB] = useState<string[]>(["", "", ""]);
 
   useEffect(() => {
     if (hostTokenFromUrl) {
@@ -136,6 +138,21 @@ export function TcClient({
   };
 
   const saveScore = async (matchId: string) => {
+    // Nhập đủ 3 đôi → gửi segments (tổng tự tính). Thiếu thì gửi tổng.
+    const filled =
+      segA.every((v) => v.trim() !== "") && segB.every((v) => v.trim() !== "");
+    if (filled) {
+      const ok = await act({
+        action: "set-score",
+        matchId,
+        segments: segA.map((v, i) => ({
+          a: Number(v),
+          b: Number(segB[i]),
+        })),
+      });
+      if (ok) resetScoreEdit();
+      return;
+    }
     const a = Number(scoreA);
     const b = Number(scoreB);
     if (!Number.isFinite(a) || !Number.isFinite(b)) return;
@@ -145,11 +162,15 @@ export function TcClient({
       scoreA: a,
       scoreB: b,
     });
-    if (ok) {
-      setScoreEditId(null);
-      setScoreA("");
-      setScoreB("");
-    }
+    if (ok) resetScoreEdit();
+  };
+
+  const resetScoreEdit = () => {
+    setScoreEditId(null);
+    setScoreA("");
+    setScoreB("");
+    setSegA(["", "", ""]);
+    setSegB(["", "", ""]);
   };
 
   const quotaM = levelQuota(state.male_per_team);
@@ -709,6 +730,9 @@ export function TcClient({
                               setScoreEditId(m.id);
                               setScoreA(String(m.scoreA));
                               setScoreB(String(m.scoreB));
+                              const segs = segmentScores(m);
+                              setSegA([0, 1, 2].map((i) => (segs[i] ? String(segs[i]!.a) : "")));
+                              setSegB([0, 1, 2].map((i) => (segs[i] ? String(segs[i]!.b) : "")));
                             }}
                           >
                             Nhập điểm
@@ -737,6 +761,13 @@ export function TcClient({
                           </Button>
                         )}
                       </span>
+                      {segmentScores(m).length > 0 && (
+                        <div className="w-full text-xs text-muted-foreground">
+                          {segmentScores(m)
+                            .map((s, i) => `${SEGMENT_LABELS[i]} ${s.a}–${s.b}`)
+                            .join(" · ")}
+                        </div>
+                      )}
                       {scoreEditId === m.id && (
                         <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2">
                           <span className="text-xs font-semibold">
@@ -770,13 +801,54 @@ export function TcClient({
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setScoreEditId(null)}
+                            onClick={resetScoreEdit}
                           >
                             Huỷ
                           </Button>
                           <span className="text-xs text-muted-foreground">
                             Nhập tay — dừng đồng hồ trận này
                           </span>
+                          <div className="w-full space-y-1 rounded-md bg-secondary/40 p-2">
+                            <div className="text-xs text-muted-foreground">
+                              Tỷ số từng đôi (nhập đủ 3 dòng thì tổng tự
+                              cộng)
+                            </div>
+                            {SEGMENT_LABELS.map((label, i) => (
+                              <div
+                                key={label}
+                                className="flex items-center gap-2 text-xs"
+                              >
+                                <span className="w-20 shrink-0">{label}</span>
+                                <Input
+                                  className="h-8 w-14 text-center"
+                                  inputMode="numeric"
+                                  value={segA[i] ?? ""}
+                                  onChange={(e) =>
+                                    setSegA((prev) =>
+                                      prev.map((v, j) =>
+                                        j === i ? e.target.value : v,
+                                      ),
+                                    )
+                                  }
+                                  aria-label={`${label} đội trái`}
+                                />
+                                <span>–</span>
+                                <Input
+                                  className="h-8 w-14 text-center"
+                                  inputMode="numeric"
+                                  value={segB[i] ?? ""}
+                                  onChange={(e) =>
+                                    setSegB((prev) =>
+                                      prev.map((v, j) =>
+                                        j === i ? e.target.value : v,
+                                      ),
+                                    )
+                                  }
+                                  aria-label={`${label} đội phải`}
+                                />
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
