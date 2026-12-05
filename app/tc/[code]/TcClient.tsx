@@ -67,6 +67,9 @@ export function TcClient({
   const [busy, setBusy] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [scoreEditId, setScoreEditId] = useState<string | null>(null);
+  const [scoreA, setScoreA] = useState("");
+  const [scoreB, setScoreB] = useState("");
 
   useEffect(() => {
     if (hostTokenFromUrl) {
@@ -129,6 +132,23 @@ export function TcClient({
     if (ok) {
       setEditId(null);
       setEditName("");
+    }
+  };
+
+  const saveScore = async (matchId: string) => {
+    const a = Number(scoreA);
+    const b = Number(scoreB);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+    const ok = await act({
+      action: "set-score",
+      matchId,
+      scoreA: a,
+      scoreB: b,
+    });
+    if (ok) {
+      setScoreEditId(null);
+      setScoreA("");
+      setScoreB("");
     }
   };
 
@@ -681,6 +701,19 @@ export function TcClient({
                               ? "kết thúc"
                               : "chờ đấu"}
                         </span>
+                        {isHost && m.teamA > 0 && m.teamB > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setScoreEditId(m.id);
+                              setScoreA(String(m.scoreA));
+                              setScoreB(String(m.scoreB));
+                            }}
+                          >
+                            Nhập điểm
+                          </Button>
+                        )}
                         {m.teamA > 0 && m.teamB > 0 && (
                           <Link
                             href={`/tc/${code}/m/${m.id}${hostToken ? `?host=${hostToken}` : ""}`}
@@ -704,6 +737,48 @@ export function TcClient({
                           </Button>
                         )}
                       </span>
+                      {scoreEditId === m.id && (
+                        <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2">
+                          <span className="text-xs font-semibold">
+                            {teamName(m.teamA)}
+                          </span>
+                          <Input
+                            className="h-9 w-16 text-center"
+                            inputMode="numeric"
+                            value={scoreA}
+                            onChange={(e) => setScoreA(e.target.value)}
+                            aria-label={`Điểm ${teamName(m.teamA)}`}
+                          />
+                          <span className="text-sm text-muted-foreground">–</span>
+                          <Input
+                            className="h-9 w-16 text-center"
+                            inputMode="numeric"
+                            value={scoreB}
+                            onChange={(e) => setScoreB(e.target.value)}
+                            aria-label={`Điểm ${teamName(m.teamB)}`}
+                          />
+                          <span className="text-xs font-semibold">
+                            {teamName(m.teamB)}
+                          </span>
+                          <Button
+                            size="sm"
+                            onClick={() => void saveScore(m.id)}
+                            disabled={busy}
+                          >
+                            <Check className="size-3" /> Lưu
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setScoreEditId(null)}
+                          >
+                            Huỷ
+                          </Button>
+                          <span className="text-xs text-muted-foreground">
+                            Nhập tay — dừng đồng hồ trận này
+                          </span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

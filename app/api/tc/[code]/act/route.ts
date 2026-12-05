@@ -45,6 +45,8 @@ interface Body {
   matchId?: string;
   side?: "a" | "b";
   delta?: number;
+  scoreA?: number;
+  scoreB?: number;
 }
 
 interface Row {
@@ -324,6 +326,40 @@ export async function POST(
             : addPoints(m, side, delta)
           : m,
       );
+      break;
+    }
+
+    case "set-score": {
+      // Nhập tay tỷ số cuối trận (khi tính điểm bằng app ngoài).
+      if (!targetMatch) return bad("match_not_found", 404);
+      const a = Math.trunc(Number(body.scoreA));
+      const b = Math.trunc(Number(body.scoreB));
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return bad("invalid_score");
+      if (a < 0 || b < 0 || a > 200 || b > 200) return bad("invalid_score");
+
+      const next = finishMatch(
+        { ...targetMatch, scoreA: a, scoreB: b },
+        false,
+      );
+      matches = matches.map((m) =>
+        m.id === targetMatch.id
+          ? {
+              ...next,
+              // Hoà thì chưa chốt thắng, để trọng tài nhập tiếp/tie-break.
+              status: next.winner === null ? "live" : "done",
+              note: m.note ?? "Nhập tay",
+            }
+          : m,
+      );
+      // Dừng đồng hồ của riêng trận này.
+      if (mLive) {
+        mLive = {
+          ...mLive,
+          accumMs: elapsedMsOf(mLive, Date.now()),
+          startedAt: null,
+          pausedAt: nowIso(),
+        };
+      }
       break;
     }
 
