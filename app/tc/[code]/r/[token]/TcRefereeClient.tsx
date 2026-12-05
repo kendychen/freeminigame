@@ -24,7 +24,7 @@ export function TcRefereeClient({
   const { state } = useTcEvent(code, initial);
 
   const teamName = (no: number) =>
-    state.teams.find((t) => t.no === no)?.name ?? `Đội ${no}`;
+    state.teams.find((t) => t.no === no)?.name ?? `Team ${no}`;
   const list = state.matches.filter((m) => m.teamA > 0 && m.teamB > 0);
 
   return (

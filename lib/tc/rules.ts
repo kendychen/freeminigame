@@ -140,7 +140,7 @@ function withMember(
   }
   const created: TcTeam = {
     no,
-    name: teamNames[no - 1] || `Đội ${no}`,
+    name: teamNames[no - 1] || `Team ${no}`,
     members: [playerId],
   };
   return [...teams, created].sort((a, b) => a.no - b.no);

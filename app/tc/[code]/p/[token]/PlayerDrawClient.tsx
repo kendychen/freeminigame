@@ -75,7 +75,7 @@ export function PlayerDrawClient({
       setState(json);
       const team = json.teams.find((t) => t.members.includes(playerId));
       if (team) {
-        toast({ title: `Bạn vào ${team.name}`, description: `Đội ${team.no}` });
+        toast({ title: `Bạn vào ${team.name}`, description: `Team ${team.no}` });
       }
     } finally {
       clearInterval(tick);
@@ -200,7 +200,7 @@ export function PlayerDrawClient({
                 )}
               >
                 <div className="flex items-center justify-between text-sm font-semibold">
-                  <span>{team?.name ?? `Đội ${no}`}</span>
+                  <span>{team?.name ?? `Team ${no}`}</span>
                   <span className="text-xs font-normal text-muted-foreground">
                     {members.length}/4
                   </span>

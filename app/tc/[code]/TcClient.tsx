@@ -189,7 +189,7 @@ export function TcClient({
     : "";
 
   const teamName = (no: number) =>
-    state.teams.find((t) => t.no === no)?.name ?? `Đội ${no}`;
+    state.teams.find((t) => t.no === no)?.name ?? `Team ${no}`;
 
   const teamByPlayer = useMemo(() => {
     const map = new Map<string, TcTeam>();
