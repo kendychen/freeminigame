@@ -112,19 +112,10 @@ export function TcClient({
     }
   };
 
-  const live = state.live;
-  const liveMatch = live?.matchId
-    ? state.matches.find((m) => m.id === live.matchId) ?? null
-    : null;
-  const segIdx = Math.min(2, live?.segIdx ?? 0);
-  const segLeft = Math.max(0, SEGMENT_MS - segmentElapsedMs(live, now));
-  const segOver = isSegmentOver(live, now);
-  const totalElapsed = totalElapsedMs(live, now);
-
-  // Có trận bắt đầu thì nhảy sang tab Trận đấu.
-  useEffect(() => {
-    if (live?.matchId) setTab("matches");
-  }, [live?.matchId]);
+  // Nhiều trận có thể chạy song song → đếm số trận đang có đồng hồ.
+  const runningMatches = state.matches.filter(
+    (m) => m.live && m.status !== "done",
+  ).length;
 
   const quotaM = levelQuota(state.male_per_team);
   const quotaF = levelQuota(state.female_per_team);
@@ -247,8 +238,8 @@ export function TcClient({
           {
             key: "matches" as Tab,
             label: "Trận đấu",
-            badge: live?.matchId
-              ? "live"
+            badge: runningMatches
+              ? `${runningMatches} live`
               : state.matches.length
                 ? `${state.matches.filter((m) => m.status === "done").length}/${state.matches.length}`
                 : "",
@@ -547,159 +538,6 @@ export function TcClient({
         </Card>
       )}
 
-      {tab === "matches" && liveMatch && (
-        <Card className="border-primary/50">
-          <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2">
-              <Clock className="size-5 text-primary" />
-              {teamName(liveMatch.teamA)} vs {teamName(liveMatch.teamB)}
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
-                {SEGMENT_LABELS[segIdx]} · {segIdx + 1}/3
-              </span>
-            </CardTitle>
-            <CardDescription className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-lg text-foreground">
-                {mmss(segLeft)}
-              </span>
-              <span>
-                nội dung này · tổng còn{" "}
-                {mmss(Math.max(0, MATCH_MS - totalElapsed))}
-              </span>
-              {segOver ? (
-                <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
-                  HẾT 10 PHÚT — chờ trọng tài bấm Bắt đầu
-                </span>
-              ) : (
-                !isLiveRunning(live) && (
-                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600">
-                    ĐANG TẠM DỪNG
-                  </span>
-                )
-              )}
-              {live?.tiebreak && (
-                <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-600">
-                  Tie-break tới {TIEBREAK_TARGET} điểm
-                </span>
-              )}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-              {(["a", "b"] as const).map((side, idx) => {
-                const score = live?.tiebreak
-                  ? liveMatch.tb?.[side] ?? 0
-                  : side === "a"
-                    ? liveMatch.scoreA
-                    : liveMatch.scoreB;
-                return (
-                  <div key={side} className={idx === 1 ? "text-center" : "text-center"}>
-                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      {teamName(side === "a" ? liveMatch.teamA : liveMatch.teamB)}
-                    </div>
-                    <div className="text-4xl font-black tabular-nums sm:text-5xl">{score}</div>
-                    {isHost && (
-                      <div className="mt-1 flex items-center justify-center gap-1">
-                        <Button
-                          size="sm"
-                          className="h-9 px-3 text-sm"
-                          onClick={() => void act({ action: "score", side, delta: 1 })}
-                          disabled={busy || liveMatch.status === "done"}
-                        >
-                          <Plus className="size-4" />1
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-9 px-3 text-sm"
-                          onClick={() => void act({ action: "score", side, delta: -1 })}
-                          disabled={busy || liveMatch.status === "done"}
-                        >
-                          <Minus className="size-4" />1
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-              {segmentScores(liveMatch).map((s, i) => (
-                <span key={i} className="rounded border px-2 py-1">
-                  {SEGMENT_LABELS[i]}: {s.a}–{s.b}
-                </span>
-              ))}
-              {liveMatch.note && (
-                <span className="rounded bg-amber-500/10 px-2 py-1 text-amber-600">
-                  {liveMatch.note}
-                </span>
-              )}
-            </div>
-            {isHost && liveMatch.status !== "done" && (
-              <div className="flex flex-wrap gap-2">
-                {segIdx < 2 ? (
-                  <Button
-                    onClick={() => void act({ action: "next-segment" })}
-                    disabled={busy}
-                  >
-                    <Play className="mr-1 size-4" /> Bắt đầu{" "}
-                    {SEGMENT_LABELS[segIdx + 1]}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    onClick={() => void act({ action: "next-segment" })}
-                    disabled={busy}
-                  >
-                    <Check className="mr-1 size-4" /> Chốt nội dung cuối
-                  </Button>
-                )}
-                <Button
-                  variant={isLiveRunning(live) ? "default" : "outline"}
-                  onClick={() =>
-                    void act({ action: isLiveRunning(live) ? "pause" : "resume" })
-                  }
-                  disabled={busy || segOver}
-                >
-                  {isLiveRunning(live) ? (
-                    <>
-                      <Pause className="mr-1 size-4" /> Tạm dừng
-                    </>
-                  ) : (
-                    <>
-                      <Play className="mr-1 size-4" /> Tiếp tục
-                    </>
-                  )}
-                </Button>
-                <Button onClick={() => void act({ action: "finish" })} disabled={busy}>
-                  Kết thúc trận
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => void act({ action: "tiebreak" })}
-                  disabled={busy || Boolean(live?.tiebreak)}
-                >
-                  Tie-break Nam Nữ
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => void act({ action: "forfeit", side: "a" })}
-                  disabled={busy}
-                >
-                  Đội A thiếu VĐV (+5 B)
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => void act({ action: "forfeit", side: "b" })}
-                  disabled={busy}
-                >
-                  Đội B thiếu VĐV (+5 A)
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
       {tab === "matches" && state.matches.length > 0 && (
         <Card>
           <CardHeader>
@@ -750,18 +588,41 @@ export function TcClient({
                           <span className="text-xs text-amber-600">{m.note}</span>
                         )}
                       </span>
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {m.live && m.status !== "done" && (
+                          <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs">
+                            {SEGMENT_LABELS[Math.min(2, m.live.segIdx ?? 0)]} ·{" "}
+                            {mmss(
+                              Math.max(
+                                0,
+                                SEGMENT_MS - segmentElapsedMs(m.live, now),
+                              ),
+                            )}
+                          </span>
+                        )}
                         <span className="text-xs uppercase text-muted-foreground">
-                          {m.status}
+                          {m.status === "live" ? "đang đá" : m.status}
                         </span>
-                        {isHost && m.status !== "done" && m.teamA > 0 && m.teamB > 0 && (
+                        {m.teamA > 0 && m.teamB > 0 && (
+                          <Link
+                            href={`/tc/${code}/m/${m.id}${hostToken ? `?host=${hostToken}` : ""}`}
+                            className="inline-flex h-8 items-center rounded-md border px-2 text-xs font-semibold hover:bg-accent"
+                          >
+                            Mở tỷ số
+                          </Link>
+                        )}
+                        {isHost && state.referee_token && m.teamA > 0 && m.teamB > 0 && (
                           <Button
                             size="sm"
-                            variant="outline"
-                            onClick={() => void act({ action: "start", matchId: m.id })}
-                            disabled={busy}
+                            variant="ghost"
+                            onClick={() =>
+                              void copyText(
+                                `${window.location.origin}/tc/${code}/m/${m.id}?k=${state.referee_token}`,
+                                `Link trọng tài · ${m.id}`,
+                              )
+                            }
                           >
-                            Bắt đầu
+                            <Copy className="mr-1 size-3" /> TT
                           </Button>
                         )}
                       </span>

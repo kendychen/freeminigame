@@ -34,6 +34,15 @@ export interface TcSegmentScore {
   b: number;
 }
 
+export interface TcMatchLive {
+  /** Nội dung đang đá: 0 = Đôi Nam, 1 = Đôi Nữ, 2 = Đôi Nam Nữ. */
+  segIdx?: number;
+  startedAt: string | null;
+  accumMs?: number;
+  pausedAt?: string | null;
+  tiebreak: boolean;
+}
+
 export interface TcMatch {
   id: string;
   stage: TcStage;
@@ -54,6 +63,8 @@ export interface TcMatch {
   winner: number | null;
   /** Ghi chú: W.O., thiếu VĐV, tie-break… */
   note: string | null;
+  /** Đồng hồ riêng của trận này — cho phép nhiều trận chạy song song. */
+  live?: TcMatchLive | null;
 }
 
 export interface TcLive {

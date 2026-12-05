@@ -20,6 +20,7 @@ import type {
   TcDrawInfo,
   TcLive,
   TcMatch,
+  TcMatchLive,
   TcPlayer,
   TcTeam,
 } from "@/lib/tc/types";
@@ -137,6 +138,14 @@ export async function POST(
   let draw: TcDrawInfo | null = row.draw ?? null;
   let status = row.status;
 
+  // Đồng hồ chạy RIÊNG cho từng trận → nhiều trận song song được.
+  const targetId = (body.matchId ?? "").trim();
+  const targetMatch = targetId
+    ? matches.find((m) => m.id === targetId) ?? null
+    : null;
+  if (targetId && !targetMatch) return bad("match_not_found", 404);
+  let mLive: TcMatchLive | null = targetMatch?.live ?? null;
+
   switch (action) {
     case "join": {
       const name = (body.name ?? "").trim().slice(0, 40);
@@ -234,31 +243,30 @@ export async function POST(
     }
 
     case "start": {
-      const m = matches.find((x) => x.id === body.matchId);
+      const m = targetMatch;
       if (!m) return bad("match_not_found", 404);
       if (m.teamA === 0 || m.teamB === 0) return bad("match_not_ready", 409);
       if (m.status === "done") return bad("match_done", 409);
-      matches = matches.map((x) =>
-        x.id === m.id ? { ...x, status: "live" as const } : x,
-      );
-      live = {
-        matchId: m.id,
+      mLive = {
         segIdx: 0,
         startedAt: nowIso(),
         accumMs: 0,
         pausedAt: null,
         tiebreak: false,
       };
+      matches = matches.map((x) =>
+        x.id === m.id ? { ...x, status: "live" as const } : x,
+      );
       status = "live";
       break;
     }
 
     case "pause": {
-      if (!live?.matchId) return bad("no_live_match", 409);
-      if (live.pausedAt || !live.startedAt) break;
-      live = {
-        ...live,
-        accumMs: elapsedMsOf(live, Date.now()),
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
+      if (mLive.pausedAt || !mLive.startedAt) break;
+      mLive = {
+        ...mLive,
+        accumMs: elapsedMsOf(mLive, Date.now()),
         startedAt: null,
         pausedAt: nowIso(),
       };
@@ -266,19 +274,19 @@ export async function POST(
     }
 
     case "resume": {
-      if (!live?.matchId) return bad("no_live_match", 409);
-      if (!live.pausedAt) break;
-      live = { ...live, startedAt: nowIso(), pausedAt: null };
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
+      if (!mLive.pausedAt) break;
+      mLive = { ...mLive, startedAt: nowIso(), pausedAt: null };
       break;
     }
 
     case "score": {
-      if (!live?.matchId) return bad("no_live_match", 409);
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
       const side = body.side === "b" ? "b" : "a";
       const delta = Math.max(-20, Math.min(20, body.delta ?? 1));
-      const tb = live.tiebreak;
+      const tb = Boolean(mLive.tiebreak);
       matches = matches.map((m) =>
-        m.id === live!.matchId
+        m.id === targetId
           ? tb
             ? addTiebreakPoint(m, side, delta)
             : addPoints(m, side, delta)
@@ -289,26 +297,24 @@ export async function POST(
 
     case "segment":
     case "next-segment": {
-      if (!live?.matchId) return bad("no_live_match", 409);
-      const idx = live.segIdx ?? 0;
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
+      const idx = mLive.segIdx ?? 0;
       // Chốt điểm nội dung hiện tại (nếu chưa chốt).
       matches = matches.map((m) =>
-        m.id === live!.matchId && m.segments.length <= idx
-          ? finalizeSegment(m)
-          : m,
+        m.id === targetId && m.segments.length <= idx ? finalizeSegment(m) : m,
       );
       if (idx >= 2) {
         // Nội dung cuối: dừng đồng hồ, chờ trọng tài bấm Kết thúc trận.
-        live = {
-          ...live,
-          accumMs: elapsedMsOf(live, Date.now()),
+        mLive = {
+          ...mLive,
+          accumMs: elapsedMsOf(mLive, Date.now()),
           startedAt: null,
           pausedAt: nowIso(),
         };
       } else {
         // Sang nội dung kế và BẮT ĐẦU đồng hồ mới từ 10:00.
-        live = {
-          ...live,
+        mLive = {
+          ...mLive,
           segIdx: idx + 1,
           startedAt: nowIso(),
           accumMs: 0,
@@ -319,19 +325,26 @@ export async function POST(
     }
 
     case "finish": {
-      if (!live?.matchId) return bad("no_live_match", 409);
-      const cur = matches.find((m) => m.id === live!.matchId);
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
+      const cur = matches.find((m) => m.id === targetId);
       if (!cur) return bad("match_not_found", 404);
-      const done = finishMatch(cur, live.tiebreak);
+      const done = finishMatch(cur, Boolean(mLive.tiebreak));
       if (done.winner === null) return bad("need_tiebreak", 409);
       matches = matches.map((m) => (m.id === done.id ? done : m));
+      // Dừng đồng hồ của riêng trận này (các trận khác vẫn chạy).
+      mLive = {
+        ...mLive,
+        accumMs: elapsedMsOf(mLive, Date.now()),
+        startedAt: null,
+        pausedAt: nowIso(),
+      };
       break;
     }
 
     case "tiebreak": {
-      if (!live?.matchId) return bad("no_live_match", 409);
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
       matches = matches.map((m) =>
-        m.id === live!.matchId
+        m.id === targetId
           ? {
               ...finalizeSegment(m),
               tb: { a: 0, b: 0 },
@@ -339,16 +352,16 @@ export async function POST(
             }
           : m,
       );
-      live = { ...live, tiebreak: true };
+      mLive = { ...mLive, tiebreak: true };
       break;
     }
 
     case "forfeit": {
-      if (!live?.matchId) return bad("no_live_match", 409);
+      if (!targetMatch || !mLive) return bad("match_not_started", 409);
       const side = body.side === "b" ? "b" : "a";
       const opponent = side === "a" ? "b" : "a";
       matches = matches.map((m) =>
-        m.id === live!.matchId
+        m.id === targetId
           ? {
               ...addPoints(m, opponent, 5),
               note: "Đối thủ thiếu VĐV: +5 điểm (nội dung không tính cho đội thiếu)",
@@ -360,6 +373,13 @@ export async function POST(
 
     default:
       return bad("unknown_action");
+  }
+
+  if (targetId && mLive) {
+    const snapshot = mLive;
+    matches = matches.map((m) =>
+      m.id === targetId ? { ...m, live: snapshot } : m,
+    );
   }
 
   if (teams.length >= 4 && matches.length > 0) {
